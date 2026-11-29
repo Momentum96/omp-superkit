@@ -6,13 +6,17 @@ export interface HostPrompt {
 export const PRESET_OPENING = /<om[op]-model-preset>/;
 export const PRESET_REGION = /<(om[op]-model-preset)>([\s\S]*?)<\/\1>/g;
 
+export const taskWorkerSelection = "When the host permits delegation, use its native `task` contract. For each independent item you have decided to delegate, prefer `sonic` (`agent: \"sonic\"`) for mechanical edits or fixed collection when the inputs, scope, steps and acceptance check are settled. Omit `agent` for work that still needs investigation, diagnosis, design or contract judgment when no specialist fits. If `sonic` is unavailable, keep the work inline or use the default worker if delegation still helps. Choose by the decisions left, not by file count."
+  + " Put compatible independent items in one `tasks` batch even when their roles differ. Do not split work just to use `sonic`, and keep the host's permissions and scheduling rules.";
+
 /** Adapt known upstream routing rules, not task permissions or model assignments. */
 export function adaptResearchRouting(text: string): string {
   // Role selection supplements native task inputs and advertised agent contracts.
-  const routing = "Keep focused or tightly coupled work inline; delegate independent tracks when benefits exceed briefing, coordination and verification costs. Choose roles by deliverable and permissions, reasoning depth by unresolved decisions, not work volume. Never bypass advertised role, output, tool or model contracts."
+  const routing = "Keep focused or tightly coupled work inline; delegate independent tracks when benefits exceed briefing, coordination and verification costs. Never bypass advertised role, output, tool or model contracts."
+    + "\n\n" + taskWorkerSelection
     + "\n- `scout`: bounded read-only code/source discovery with cited evidence, not causal diagnosis or design conclusions. For external research, specify the library/version, prefer official sources, and require source links. Known-file lookups stay inline; fixed extraction belongs to sonic."
-    + "\n- `sonic`: mechanical edits or fixed collection only after targets/selection rule, procedure and acceptance checks are settled. Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria. Return ambiguous or out-of-rule cases with evidence, not guesses. No autonomous diagnosis/design or assumed helper spawning."
-    + "\n- Default worker: coherent investigation plus dependent edits; explicit no-edit scope for advisory reasoning or plan analysis when no specialist fits."
+    + "\n- Brief for `sonic`: Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria. Return ambiguous or out-of-rule cases with evidence, not guesses. No autonomous diagnosis/design or assumed helper spawning."
+    + "\n- Keep investigation with its dependent edits in the same assignment. Use an explicit no-edit scope for advisory reasoning or plan analysis."
     + "\n- `reviewer`: independent, evidence-backed bugs introduced by a diff; preserve native findings/verdict. Supply the diff, affected contracts and existing QA evidence. Not design consultation, implementation or runtime QA."
     + "\n- `security-reviewer`: repository vulnerabilities tracing attacker input through controls to a dangerous sink; require evidence and coverage gaps, not generic skepticism. Supply the scope and trust boundaries. No edits, attack execution or network calls."
     + "\n\n`solutionSpace` names actual open decisions, not breadth or a desired tier. Unresolved mechanisms, contracts, trade-offs or invariants need reasoning, not a different specialist label. Stop affected edits and return evidence, alternatives and distinguishing checks; the parent resolves or routes that brief to a reasoning-capable worker under approved model/effort controls. Reasoning-only assignments need a goal, constraints, evidence, counterexamples, rejected alternatives and one actionable recommendation, not a prescribed conclusion. Missing authorization goes to the user."

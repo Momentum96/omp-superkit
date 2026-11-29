@@ -113,7 +113,7 @@ test("project and global context in block zero survive replacement", () => {
   expect(result?.blocks[0]).toContain("replacement");
 });
 
-test("research role guidance applies to tool descriptions, not the host's delegation conditions or project text", () => {
+test("routing guidance preserves host delegation conditions, fallback, and project text", () => {
   const directive = "Map unknown code via `task`, not reading file after file yourself.";
   const routing = adaptResearchRouting(directive);
   expect(routing).not.toBe(directive);

@@ -1,4 +1,4 @@
-import { PRESET_OPENING, PRESET_REGION } from "./host";
+import { PRESET_OPENING, PRESET_REGION, taskWorkerSelection } from "./host";
 
 /** Project the recognized host's behavioral defaults without changing its capability or permission contracts. */
 export function projectHostGuidance(text: string, source: string, modelGuidance: boolean, originalBehavior?: string): string {
@@ -32,10 +32,14 @@ export function projectHostGuidance(text: string, source: string, modelGuidance:
       return rule ? `${start}# ${heading}\n${rule}\n` : start;
     });
     // Delegation contains host-selected permissions and gates, not just preferences.
-    // Drop only the known optional fan-out preference, leaving unfamiliar rules intact.
-    policy = policy.replace(/(^|\n)# Delegation\n[\s\S]*?(?=\n# |$)/, section => section.replace(
-      /^Delegation preferred\. Once design settles, SHOULD fan substantial work to `task`; multi-file changes, refactors, features, tests, investigations strong candidates\. Judge small single-file\/interactive work\.(?:\n|$)/m, "",
-    ));
+    // Keep those gates first, then expose the same worker selection as the
+    // task tool even when the model dispatches through Eval.
+    policy = policy.replace(/(^|\n)# Delegation\n[\s\S]*?(?=\n# |$)/, section => {
+      const gates = section.replace(
+        /^Delegation preferred\. Once design settles, SHOULD fan substantial work to `task`; multi-file changes, refactors, features, tests, investigations strong candidates\. Judge small single-file\/interactive work\.(?:\n|$)/m, "",
+      );
+      return `${gates.trimEnd()}\n\n${taskWorkerSelection}\n`;
+    });
     const profile = region[2];
     if (embed) policy += `\n# Inline HTML\n${embed.trimStart()}\n`;
     workflow = workflow?.replace(/(^|\n)# (?:2\. Verify|3\. Cleanup)\n[\s\S]*?(?=\n# \d\. |$)/g, "$1");

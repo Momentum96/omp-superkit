@@ -5,12 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderPreset } from "../presets";
-import { childModels, parentModel, provider, type Observation } from "./fixtures/child-preset-provider";
+import { assertParentRouting, childModels, parentModel, provider, systemText, type Observation, type Payload } from "./fixtures/child-preset-provider";
 
 type Role = keyof typeof childModels;
-type ToolSchema = { properties?: Record<string, ToolSchema>; items?: ToolSchema; required?: string[] };
-type WireTool = { type: string; function: { name: string; description?: string; parameters: ToolSchema } };
-type Payload = { model: string; messages: Array<{ role: string; content?: unknown; tool_call_id?: string }>; tools?: WireTool[] };
 const roles = Object.keys(childModels) as Role[];
 const assignment = (role: Role) => `CHILD_ASSIGNMENT_${role.toUpperCase()}_79B1`;
 const completion = (role: Role) => `CHILD_COMPLETE_${role.toUpperCase()}_79B1`;
@@ -36,16 +33,6 @@ function stream(content: string | { name: string; args: unknown; id: string }): 
     `data: ${JSON.stringify({ id: "child-preset-probe", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: tool ? "tool_calls" : "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}`,
     "data: [DONE]", "",
   ].join("\n\n"), { headers: { "content-type": "text/event-stream" } });
-}
-function systemText(body: Payload): string {
-  return body.messages.filter(message => message.role === "system" || message.role === "developer").map(message => {
-    if (typeof message.content === "string") return message.content;
-    assert(Array.isArray(message.content), "system content must be string or text blocks");
-    return message.content.map((block: { type: string; text?: string }) => {
-      assert.equal(block.type, "text");
-      return block.text ?? "";
-    }).join("\n");
-  }).join("\n");
 }
 function taskArguments(body: Payload): unknown {
   const schema = body.tools?.find(tool => tool.function.name === "task")?.function.parameters;
@@ -201,8 +188,9 @@ try {
   if (failure) throw failure;
 
   assert.equal(childRequests.size, roles.length);
-  const parentSystem = systemText(requests.find(body => body.model === parentModel)!);
-  assert(parentSystem.includes("<omp-ulw-policy>"), "parent must actually activate SUPER for the inheritance test");
+  const parentRequest = requests.find(body => body.model === parentModel);
+  assert(parentRequest, "the provider must receive the parent request");
+  assertParentRouting(parentRequest);
   const summaries = roles.map(role => {
     const before = observations.filter(item => item.kind === "sub" && item.phase === "before" && item.model.id === childModels[role]);
     const after = observations.filter(item => item.kind === "sub" && item.phase === "after" && item.model.id === childModels[role]);
@@ -245,7 +233,7 @@ try {
   });
   assert.equal(childRequests.get("task")!.length, 2, "worker must execute real eval and receive its result");
   console.log(JSON.stringify({ status: "PASS", requests: requests.length, scenarios: summaries,
-    assertions: ["native default worker, sonic and scout spawn through eval tool.task", "complete shipped model profiles", "exact trailing-block preservation", "native role/assignment/completion retention", "parent SUPER isolation", "unchanged active tools", "readonly scout restrictions", "native worker eval retains batch successes and partial failure", "native async completion delivery"],
+    assertions: ["shared worker selection reaches parent system policy and task help", "native default worker, sonic and scout spawn through eval tool.task", "complete shipped model profiles", "exact trailing-block preservation", "native role/assignment/completion retention", "parent SUPER isolation", "unchanged active tools", "readonly scout restrictions", "native worker eval retains batch successes and partial failure", "native async completion delivery"],
     limitations: ["Scripted local responses verify host transport, not model obedience", "Model refresh/fallback and custom-template rejection are covered by unit tests"],
   }, null, 2));
 } finally {

@@ -1,8 +1,34 @@
+import { strict as assert } from "node:assert";
+import { taskWorkerSelection } from "../../host";
 import installPreset from "../../index";
 
 export const provider = "omo-child-preset-probe";
 export const childModels = { task: "gpt-6.1-terra", sonic: "claude-haiku-5.5", scout: "deepseek-v4.1-flash" } as const;
 export const parentModel = "gpt-6.1-sol";
+type ToolSchema = { properties?: Record<string, ToolSchema>; items?: ToolSchema; required?: string[] };
+type WireTool = { type: string; function: { name: string; description?: string; parameters: ToolSchema } };
+export type Payload = { model: string; messages: Array<{ role: string; content?: unknown; tool_call_id?: string }>; tools?: WireTool[] };
+
+export function systemText(body: Payload): string {
+  return body.messages.filter(message => message.role === "system" || message.role === "developer").map(message => {
+    if (typeof message.content === "string") return message.content;
+    assert(Array.isArray(message.content), "system content must be string or text blocks");
+    return message.content.map((block: { type: string; text?: string }) => {
+      assert.equal(block.type, "text");
+      return block.text ?? "";
+    }).join("\n");
+  }).join("\n");
+}
+
+export function assertParentRouting(request: Payload): void {
+  const system = systemText(request);
+  assert(system.includes("<omp-ulw-policy>"), "parent must actually activate SUPER for the inheritance test");
+  const delegationPolicy = /(?:^|\n)# Delegation\n[\s\S]*?(?=\n(?:# |[§⁂] )|$)/.exec(system)?.[0];
+  assert(delegationPolicy?.includes(taskWorkerSelection), "worker selection must reach the parent in the system delegation policy, not only in tool help");
+  const taskDescription = request.tools?.find(tool => tool.function.name === "task")?.function.description;
+  assert(taskDescription?.includes(taskWorkerSelection), "task help must carry the same worker selection as the system policy");
+}
+
 export interface Observation {
   phase: "before" | "after";
   session: string;
