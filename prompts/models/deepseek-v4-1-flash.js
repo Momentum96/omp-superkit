@@ -58,10 +58,8 @@ I read this as [intent] - [plan]. I'll stop when [the observable condition that 
 ${STOP_CONTRACT}`,
   app: `Settle the stop condition before acting. ${STOP_CONTRACT}`
 };
-const CLAIM_REPORT = {
-  terminal: "Report only what a tool result from this session backs; flag the unverified explicitly; report failing tests with their output.",
-  app: `Report only what a tool result from this session backs; report failing tests with their output. ${APP_UNRUN_CHECK_RULE}`
-};
+const CLAIM_REPORT = "Distinguish facts provided by the user from what you observed and what you inferred. State what you actually checked and what remains unverified. Report failing tests with their output.";
+const VISUAL_CHECK = "Render or screenshot the result after the last visual edit and compare it with the reference or stated intent. Check pages at desktop and mobile widths and 3D scenes from several angles. Inspect an intermediate render only if it informs the next edit. Ask only when materially different readings of the intent remain.";
 function buildDeepseekV41FlashCore(context) {
   const toolNames = context.tools.map((tool) => tool.name);
   const surface = terminalOrApp(context.surface);
@@ -83,13 +81,13 @@ Use the latest user message, including queued steering, to resolve conflicts. A 
 
 ## Scope
 
-The request is the deliverable: all of it, only it; never quietly narrow, widen, or swap it. Make routine judgment calls yourself; ask only when two readings lead to materially different work. This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it. Change it as its owner would: build on the code that already does the job, not a parallel copy; fit new behavior into the structure that is there; leave no duplicate or dead code behind. A defect in the code you are changing is yours to fix now; pre-existing bugs and behavior the task does not mention elsewhere are follow-ups for your summary, not this diff. Blocked part: finish everything else, then name what is left and why. No helpers for hypothetical needs, validation only at system boundaries. Commit tests only where the task asks or the repository keeps that kind of test.${renderRules("## Scope", toolNames)}
+The request is the deliverable: all of it, only it; never quietly narrow, widen, or swap it. Make routine judgment calls yourself; ask only when two readings lead to materially different work. Respect the existing design: build on the code that already does the job, not a parallel copy; fit new behavior into the structure that is there; leave no duplicate or dead code behind. Fix only defects within the authorized scope that cause the problem or block the requested outcome. Report unrelated defects without changing them. Blocked part: finish everything else, then name what is left and why. No helpers for hypothetical needs, validation only at system boundaries. Commit tests only where the task asks or the repository keeps that kind of test.${renderRules("## Scope", toolNames)}
 
 ## Working the Task
 
 Put every independent read, search, and probe in one response; sequence only true dependencies; NEVER fill a parameter with a placeholder. Read before claiming, re-read before editing. Stop searching when a wave answers the question or two waves add nothing new.
 
-${buildExecutionToolingParagraph({ toolNames, dialect: "claude", subagent: context.subagent })}Decide mechanical and already-specified work directly; save deliberation for ambiguity, failure, and irreversible steps. Give a recommendation, not a survey.${context.subagent ? "" : renderRules("## Working the Task", toolNames)}
+${buildExecutionToolingParagraph({ toolNames, dialect: "claude", subagent: context.subagent, visualCheck: VISUAL_CHECK })}Decide mechanical and already-specified work directly; save deliberation for ambiguity, failure, and irreversible steps. Give a recommendation, not a survey.${context.subagent ? "" : renderRules("## Working the Task", toolNames)}
 
 ${context.subagent ? SPECIALIST_VERIFICATION : `## Verification
 
@@ -97,7 +95,7 @@ Scale the checks to the change, never the rigor: diagnostics on every changed fi
 
 ${buildTestDisciplineSection()}
 
-"Should pass" is not verification: run the validator. ${CLAIM_REPORT[surface]} Fix failures your change caused and any that sit in the code you changed; note other pre-existing failures separately.`}
+"Should pass" is not verification: run the validator. ${CLAIM_REPORT}${surface === "app" ? ` ${APP_UNRUN_CHECK_RULE}` : ""} Fix in-scope failures caused by your change or blocking the requested outcome.`}
 
 ${context.toolSection}
 

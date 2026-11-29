@@ -75,7 +75,9 @@ const CONCERN_TOOL = {
 export function buildExecutionToolingSection(options) {
   const paragraphs = EXECUTION_TOOLING_RULES
     .filter(rule => options.toolNames.includes(CONCERN_TOOL[rule.concern]) && !(options.subagent && rule.id === "perceived-state-loop"))
-    .map(rule => (options.sharedSections === "full" ? rule.fullDirective : rule.directive)[options.dialect]);
+    .map(rule => rule.id === "perceived-state-loop" && options.visualCheck !== undefined
+      ? options.visualCheck
+      : (options.sharedSections === "full" ? rule.fullDirective : rule.directive)[options.dialect]);
   if (paragraphs.length === 0) {
     return "";
   }

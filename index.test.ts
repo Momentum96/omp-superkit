@@ -7,6 +7,24 @@ import { superDirective } from "./super";
 
 type Handler = (event: never, ctx: never) => unknown;
 
+async function runStartHooks(
+  handlers: ReadonlyMap<string, readonly Handler[]>,
+  event: { readonly prompt: string; readonly systemPrompt: readonly string[] },
+  ctx: unknown,
+): Promise<readonly string[]> {
+  const hooks = handlers.get("before_agent_start");
+  if (!hooks?.length) throw new Error("Expected before_agent_start hooks");
+  let blocks = event.systemPrompt;
+  for (const hook of hooks) {
+    const result: unknown = await Reflect.apply(hook, undefined, [{ ...event, systemPrompt: blocks }, ctx]);
+    if (typeof result === "object" && result !== null && "systemPrompt" in result &&
+        Array.isArray(result.systemPrompt) && result.systemPrompt.every((block: unknown) => typeof block === "string")) {
+      blocks = result.systemPrompt;
+    }
+  }
+  return blocks;
+}
+
 test("built-in Kiro only guides callable Eval and leaves the transcript and tool declarations intact", () => {
   const handlers = new Map<string, Handler>();
   const parameters = { type: "object", properties: { language: { const: "js" } } };
@@ -201,7 +219,7 @@ test("SUPER policy refreshes stale system blocks across model fallback without t
   }
 });
 
-test("child profiles follow their model while preserving role, assignment, tools and completion", () => {
+test("child profiles follow their model while preserving role, assignment, tools and completion", async () => {
   const handlers = new Map<string, Handler[]>();
   let activeTools = ["read", "eval"];
   ompSuper({
@@ -218,20 +236,21 @@ test("child profiles follow their model while preserving role, assignment, tools
   };
   const base = "Host\n§ Role\nOriginal host role\n§ Runtime\nRuntime\n§ Tool Policy\nPolicy\n# Tool I/O\nTools\n# Delegation\nDelegation\n§ Workflow\nChild verification policy";
   const assignment = [base, "<project-context>Keep project rules</project-context>", "§ Role\nRead-only specialist\n§ Context\nChild assignment\n§ Completion\nReturn through host protocol"];
-  let blocks = assignment;
-  for (const handler of handlers.get("before_agent_start") ?? []) {
-    const result = handler({ prompt: "implement the assigned unit", systemPrompt: blocks } as never, ctx as never);
-    if (typeof result === "object" && result !== null && "systemPrompt" in result && Array.isArray(result.systemPrompt)) blocks = result.systemPrompt as string[];
-  }
-  const profile = renderPreset({ id: "gpt-6-astra" }, { surface: "app", toolNames: [], subagent: true })!.prompt;
-  expect(blocks[0]).toContain(`<omp-model-preset>\n${profile}`);
-  expect(blocks.slice(1)).toEqual(assignment.slice(1));
+  const blocks = await runStartHooks(handlers, { prompt: "implement the assigned unit", systemPrompt: assignment }, ctx);
+  const profile = renderPreset({ id: "gpt-6-astra" }, { surface: "app", toolNames: [], subagent: true });
+  if (!profile) throw new Error("Expected initial child preset");
+  expect(blocks[0]).toContain(`<omp-model-preset>\n${profile.prompt}`);
+  const orderedTodos = blocks[1];
+  expect(orderedTodos).toMatch(/^# User-ordered TODOs\n/);
+  expect(blocks.slice(2)).toEqual(assignment.slice(1));
   expect(assignment[0]).toBe(base);
-  const originalProfile = /<omp-model-preset>\n([\s\S]*?)\n<\/omp-model-preset>/.exec(blocks[0])![1];
-  const scope = originalProfile.slice(profile.length);
+  const originalProfile = /<omp-model-preset>\n([\s\S]*?)\n<\/omp-model-preset>/.exec(blocks[0])?.[1];
+  if (!originalProfile) throw new Error("Expected child preset block");
+  const scope = originalProfile.slice(profile.prompt.length);
   const user = { role: "user", content: blocks[0] };
   const tools = [{ type: "function", function: { name: "read", parameters: { type: "object" } } }];
-  const hook = handlers.get("before_provider_request")![0];
+  const hook = handlers.get("before_provider_request")?.[0];
+  if (!hook) throw new Error("Expected the provider hook");
   for (const id of ["claude-haiku-5.5", "gpt-6.1-terra-fast", "gemini-4", "google/gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "deepseek-v4.1-flash", "unknown-model", "gpt-6-astra"]) {
     ctx.model.id = id;
     ctx.model.name = id;
@@ -259,9 +278,11 @@ test("child profiles follow their model while preserving role, assignment, tools
   const currentProfile = renderPreset(ctx.model, { surface: "app", toolNames: activeTools, subagent: true });
   if (!currentProfile) throw new Error("Expected selected child profile");
   expect(refreshed.messages[0].content).toContain(`<omp-model-preset>\n${currentProfile.prompt}`);
-  const result = handlers.get("before_agent_start")![1]({ prompt: "continue", systemPrompt: assignment } as never, ctx as never) as { systemPrompt: string[] };
-  expect(result.systemPrompt[0]).toContain(`<omp-model-preset>\n${renderPreset(ctx.model, { surface: "app", toolNames: [], subagent: true })!.prompt}`);
-  expect(result.systemPrompt.slice(1)).toEqual(assignment.slice(1));
+  const nextBlocks = await runStartHooks(handlers, { prompt: "continue", systemPrompt: assignment }, ctx);
+  const nextProfile = renderPreset(ctx.model, { surface: "app", toolNames: [], subagent: true });
+  if (!nextProfile) throw new Error("Expected next turn's child preset");
+  expect(nextBlocks[0]).toContain(`<omp-model-preset>\n${nextProfile.prompt}`);
+  expect(nextBlocks.slice(1)).toEqual([orderedTodos, ...assignment.slice(1)]);
 });
 
 test("custom child prompts and their request payloads remain untouched", () => {
@@ -286,7 +307,7 @@ test("custom child prompts and their request payloads remain untouched", () => {
   expect(handlers.get("before_provider_request")![0]({ payload } as never, ctx as never)).toBe(payload);
 });
 
-test("inactive tools mentioned by the host do not enable preset branches", () => {
+test("inactive tools mentioned by the host do not enable preset branches", async () => {
   const handlers = new Map<string, Handler[]>();
   ompSuper({
     setLabel: () => {}, getCommands: () => [], getActiveTools: () => ["read"], getAllTools: () => [{ name: "read" }, { name: "ask" }],
@@ -301,8 +322,9 @@ test("inactive tools mentioned by the host do not enable preset branches", () =>
     model: { id: "gpt-6-astra", name: "GPT 6 Astra", provider: "openai", api: "openai-completions" },
   };
   const base = "Host\n§ Role\nRole\n§ Runtime\nRuntime\n§ Tool Policy\nPolicy mentions `ask`\n# Tool I/O\nTools\n# Delegation\nDelegation\n§ Workflow\nWorkflow";
-  const result = handlers.get("before_agent_start")![1]({ prompt: "implement this", systemPrompt: [base] } as never, ctx as never) as { systemPrompt: string[] };
-  expect(result.systemPrompt.join("\n")).not.toContain("through ask when it is available");
+  const blocks = await runStartHooks(handlers, { prompt: "implement this", systemPrompt: [base] }, ctx);
+  expect(blocks[0]).toContain("<omp-model-preset>");
+  expect(blocks.join("\n")).not.toContain("through ask when it is available");
 });
 
 test("print and json surfaces use app routing without terminal-only preambles", () => {
@@ -332,7 +354,7 @@ test("print and json surfaces use app routing without terminal-only preambles", 
   }
 });
 
-test("native prewalk rewriting preserves user and tool content and unsupported profiles", () => {
+test("native prewalk rewriting preserves user and tool content and unsupported profiles", async () => {
   const handlers = new Map<string, Handler[]>();
   ompSuper({
     setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
@@ -345,11 +367,10 @@ test("native prewalk rewriting preserves user and tool content and unsupported p
     sessionManager: { getSessionId: () => "prewalk-context", getBranch: () => [] },
     ui: { notify: () => {} }, model: { id: "gpt-6.1-sol", api: "openai-completions" },
   };
-  const start = handlers.get("before_agent_start")?.[1];
   const contextHooks = handlers.get("context");
-  if (!start || !contextHooks?.length) throw new Error("Expected model and context hooks");
+  if (!contextHooks?.length) throw new Error("Expected context hooks");
   const systemPrompt = [readFileSync(new URL("./tests/fixtures/omp-system-prompt.md", import.meta.url), "utf8")];
-  Reflect.apply(start, undefined, [{ systemPrompt }, ctx]);
+  await runStartHooks(handlers, { prompt: "inspect the task", systemPrompt }, ctx);
   const content = "STOP: In NEXT reply write complete plan. Use todo to capture 5–9 items.";
   const user = { role: "user", content };
   const tool = { role: "toolResult", content };
