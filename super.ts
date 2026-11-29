@@ -176,7 +176,7 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
   return { text, workflow, invocationLength };
 }
 
-export function registerSuper(pi: SuperApi): void {
+export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timestamp: unknown) => boolean): void {
   pi.registerFlag("omo-ultrawork-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
   pi.registerFlag("omo-ulw-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
   const stack = createSuperstack(pi, {
@@ -184,7 +184,7 @@ export function registerSuper(pi: SuperApi): void {
     body: () => shippedSkillBody("superstack"),
     visible: visibleSuperText,
     envelope: nativeSkillInvocation,
-  });
+  }, stackKeyword);
   let armed = false;
   let rearmed = false;
   let inputSource: InputEvent["source"] | undefined;

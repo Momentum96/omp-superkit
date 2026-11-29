@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 type RecordValue = Record<string, any>;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const objective = 'super preserve the full objective: 한글, "quoted path", and the final criterion END-OF-GOAL';
+const objective = 'super superstack orchestrate preserve the full objective: 한글, "quoted path", and the final criterion END-OF-GOAL';
 const followup = "super keep the original goal and check FOLLOWUP-DO-NOT-REPLACE";
 const firstChunk = "SUPER-GOAL-INITIAL-STREAM";
 const events = new EventEmitter();
@@ -167,7 +167,7 @@ try {
   // Persistence may be deferred until the initial assistant message completes.
   events.emit("journal", { rows: journal() });
   await persisted;
-  assert(JSON.stringify(next.body).includes("END-OF-GOAL"), "goal objective must reach the next real provider turn");
+  assert(JSON.stringify(next.body).includes("END-OF-GOAL") && JSON.stringify(next.body).includes("<omp-superstack-policy>"), "the next real provider turn must receive both the goal objective and Superstack routing");
 
   phase = "preserving native goal across later /super input";
   const admitted = expectEvent("input", event => event.source === "interactive" && event.text === `/${followup}`);

@@ -41,6 +41,7 @@ import { adaptPrewalkNotice, registerPrewalk } from "./prewalk";
 import type { PrewalkApi } from "./prewalk";
 import { registerSuper, superDirective } from "./super";
 import type { SuperApi, SuperContext } from "./super";
+import { registerSuperstackKeyword } from "./superstack-keyword";
 
 interface PromptContext extends SuperContext {
   model?: PresetModel & { api: string; baseUrl?: string };
@@ -68,7 +69,7 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
 
 export default function ompSuper(pi: ExtensionApi): void {
   pi.setLabel("omp-superkit");
-  registerSuper(pi);
+  registerSuper(pi, registerSuperstackKeyword(pi));
   let originalBehavior: string | undefined;
   let originalHost: string | undefined;
   let options: PresetOptions = { surface: "terminal", toolNames: [] };
@@ -115,6 +116,7 @@ export default function ompSuper(pi: ExtensionApi): void {
     if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(result.originalBehavior, ctx.agent.kind === "sub", ""));
     originalHost = result.blocks[0];
     result.blocks[0] = projectHostGuidance(result.blocks[0], originalHost, preset !== undefined, originalBehavior);
+    result.blocks.splice(1, 0, "# User-ordered TODOs\nWhen the user specifies a TODO order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize independent work within that item, not across items. Do not start, delegate, or verify later TODOs before it is complete. If no authorized work within the current TODO can resolve a blocker, leave it unfinished and report the blocker and what would unblock it without moving on.");
     return { systemPrompt: result.blocks };
   });
 

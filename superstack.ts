@@ -52,7 +52,7 @@ const isUser = (message: Message) => message.role === "user"
   ? message.attribution !== "agent" && message.synthetic !== true
   : message.role === "custom" && message.customType === "skill-prompt" && message.attribution === "user";
 
-export function createSuperstack(pi: SuperApi, skill: Skill) {
+export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: string, timestamp: unknown) => boolean) {
   const directory = dirname(skill.path);
   const disabled = () => Boolean(pi.getFlag(disabledFlag));
   const admitted = () => pi.getCommands().some(command =>
@@ -177,7 +177,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill) {
       const current = pending;
       // before_agent_start sees text only. Match that preparation to the
       // delivered user messages, not a formatted envelope found in history.
-      const text = user && (current || nativeTurn) ? messageText(user) : "";
+      const text = user && (current || nativeTurn || keyword) ? messageText(user) : "";
       if (current && user) {
         let remaining = current.prompt;
         const delivered: { readonly message: Message; readonly text: string }[] = [];
@@ -228,7 +228,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill) {
 
       const native = nativeTurn?.text === text && nativeTurn.timestamp === user?.timestamp ? nativeTurn : undefined;
       const nativeOff = native?.args.trim() === "off" && !routingDisabled;
-      const route = enabled && !routingDisabled && !specialist && !native;
+      const route = !routingDisabled && !specialist && !native && ((user && keyword?.(text, user.timestamp)) || enabled);
       const ownControl = controlTurn || nativeOff;
       if (!route && !ownControl && !native?.initial && !messages.some(nativeDetails)) return;
 

@@ -16,7 +16,7 @@ omp -e ./omp-superkit
 
 In the interactive TUI, enter `/super <task>` or `super <task>` to activate SUPER. It starts an OMP-native goal if continuation isn't stopped and there is no existing goal to preserve. Existing goals, including paused or budget-limited ones, are preserved. RPC clients must create native goals separately.
 
-Commands must start the input; mentions such as `Explain /super` do not activate them. Plain SUPER does not automatically select a specialized workflow, and specialized commands do not start a separate plain native goal. Restart OMP after changing the installed extension.
+Slash commands must start the input; mentions such as `Explain /super` do not activate them. Plain SUPER does not automatically select a specialized workflow, and specialized commands do not start a separate plain native goal. Restart OMP after changing the installed extension.
 
 With an active goal, an agent cannot pause it or wait on a question just because a step failed. A tool-free assessment by the session model requires an explicit user request for that action or evidence of an external blocker leaving no independent work. This uses model tokens, not a confirmation dialog. If work can continue, switching between `pause` and `ask` on the same evidence does not trigger another assessment. A new user instruction or a blocker cited from a new result can reopen it. When the user explicitly stops the whole goal, refusing an unnecessary question does not prevent `pause`. Direct operator goal controls and host interrupts are unchanged.
 
@@ -28,7 +28,9 @@ With an active goal, an agent cannot pause it or wait on a question just because
 
 `/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
 
-[Superstack](skills/superstack/SKILL.md) adds one command, not a family of subcommands. It uses existing skills and doesn't add OMP keywords or override explicit workflow requests. It doesn't set up external bots, scheduled routines, or tunnels, and enabling it doesn't authorize tool installs, commits, PRs, deployments, or spending.
+For a single turn, use bare `superstack` inside your prompt, for example `super superstack orchestrate <task>` or `Fix this using superstack`. This extension keyword respects OMP's `magicKeywords.enabled` setting. It does not make Superstack persistent, change the native keywords or take over an explicitly selected workflow. Use backticks to mention the keyword without activating it.
+
+[Superstack](skills/superstack/SKILL.md) adds one command, not a family of subcommands. It doesn't set up external bots, scheduled routines, or tunnels, and enabling it doesn't authorize tool installs, commits, PRs, deployments, or spending.
 
 ## Workflows and skills
 

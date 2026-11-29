@@ -13,3 +13,7 @@ declare module "@oh-my-pi/pi-coding-agent/config/registry" {
 declare module "@oh-my-pi/pi-coding-agent/config/settings" {
   export function findScopedSettings(cwd?: string, agentDir?: string): object | undefined;
 }
+
+declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {
+  export function containsMagicKeyword(text: string, word: string): boolean;
+}
