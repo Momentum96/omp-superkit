@@ -40,8 +40,8 @@ This is the browser-integration inventory; the complete 21-reader reference map 
 
 | Source territory | Native integration and deliberate adaptation |
 | --- | --- |
-| `ulw-research` entry, collection, delivery and report references in shared/Senpi skills | Research's own source-access contract, browser/blocked-reader child briefs, rendered HTML extraction, native layout evaluation and scoped report captures; direct skill and mass research do not depend on shared ULW activation |
-| `mass-ulw/references/planning.md` research composition | Explicit source/capability/state/evidence requirements in harvest, expansion and verification handoffs |
+| `ulw-research` entry, collection, delivery and report references in shared/Senpi skills | [SUPER Research](../super-research/SKILL.md) owns source access, browser/blocked-reader child briefs, rendered HTML extraction, native layout evaluation and scoped report captures; direct research and research within a graph do not require plain SUPER activation |
+| `mass-ulw/references/planning.md` research composition | [SUPER Graph planning](../super-graph/references/planning.md) specifies source, capability, state and evidence requirements in harvest, expansion and verification handoffs |
 | Shared/Senpi execution, loop, debugging and review browser criteria | Native browser evidence and explicit worker references, respecting child roles and verification limits |
 | Frontend clone, grounding, audit, React instrumentation and print references | Native page operations and PDF output; existing installed project audit runners retain their actual APIs; no standalone Playwright runtime, guessed port or assumed React event schema |
 | Visual QA, visualization and data/dashboard evidence | Existing scoped capture contracts and source-filter/provenance checks; no compulsory full matrix for unrelated edits |

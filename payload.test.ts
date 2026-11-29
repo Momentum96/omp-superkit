@@ -9,7 +9,7 @@ const newPreset = "<omp-model-preset>new profile $& $` $' $$</omp-model-preset>"
 const oldText = `Host instructions\n\n${oldPreset}\n\nProject rules`;
 const newText = `Host instructions\n\n${newPreset}\n\nProject rules`;
 
-// Pinned v18.19.0 todo.md and eval.md mechanics; helper contracts remain native-owned.
+// Pinned OMP 18.19.0 and 19.3.0 tool contracts; helper mechanics remain native-owned.
 const nativeTodo = [
 	"`todo` NEVER takes a turn of its own: emit it in the same response as your next real tool call (parallel tool calls), `init` beside the first read or action, `done`/`start` beside the next action or check. A response whose only call is `todo` wastes a full model round trip.",
 	"Tasks identified by verbatim content, NEVER generated IDs (task-1). Unique, stable task/phase names; lost text: view, NEVER guess.",
@@ -31,6 +31,11 @@ const nativeShBlocks = [
 		"await sh(command, { cwd?, timeout? })  await sh`cmd ${arg}` — embedded bash engine, runs to completion (never backgrounded)",
 		"  resolves to stdout+stderr; non-zero exit throws ShellError (`.exitCode`, `.output`)",
 		"  interpolations are shell-quoted; starts in the session cwd unless `cwd` is given",
+	].join("\n"),
+	[
+		"sh(command, timeout?); JS: await sh(…) or await sh`cmd ${arg}` — embedded bash engine, runs to completion (never backgrounded)",
+		"  returns stdout+stderr; non-zero exit raises ShellError (.exit_code/.exitCode, .output)",
+		"  JS interpolations are shell-quoted; each call starts in the session cwd",
 	].join("\n"),
 ];
 const workpoolRule = "For 2+ independent items, use a named `workpool()`; results auto-deliver.";

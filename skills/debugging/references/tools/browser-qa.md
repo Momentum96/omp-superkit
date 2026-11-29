@@ -10,11 +10,13 @@ An authenticated criterion requires an authorized real-session relay or CDP conn
 
 ## Reproduce and subscribe before clicking
 
-In a JS Eval cell, with `tab` from the selected route, `inputId`/`submitSelector` from a fresh observation, and a task-owned HAR path:
+In a JS Eval cell, with `tab` from the selected route, `inputId`/`submitSelector` from a fresh observation, and a task-owned HAR path, start [console and error capture](skill://browser/references/network.md#cursor-based-console-and-error-evidence) before reproducing the issue:
 
 ```js
 console.log(await tab.observe());
 // Select the actual input id and submit selector from this result before acting.
+const consoleBefore = await tab.console();
+const errorsBefore = await tab.errors();
 await tab.id(inputId).fill(failingValue);
 await tab.harStart({content:"text"});
 try {
@@ -30,9 +32,17 @@ try {
   console.log(response);
   await tab.waitForText(expectedResult, {timeout:10000});
   console.log(await tab.observe());
-  const logs = await tab.console();
-  const errors = await tab.errors();
-  console.log({console:logs.entries, errors:errors.entries, dropped:{console:logs.dropped, errors:errors.dropped}});
+  const logs = await tab.console({since:consoleBefore.nextSeq});
+  const errors = await tab.errors({since:errorsBefore.nextSeq});
+  console.log({
+    console:logs.entries,
+    errors:errors.entries,
+    captureStartedAt:consoleBefore.captureStartedAt ?? errorsBefore.captureStartedAt,
+    startCursors:{console:consoleBefore.nextSeq, errors:errorsBefore.nextSeq},
+    nextCursors:{console:logs.nextSeq, errors:errors.nextSeq},
+    droppedBefore:{console:consoleBefore.dropped, errors:errorsBefore.dropped},
+    droppedAfter:{console:logs.dropped, errors:errors.dropped},
+  });
   console.log(await tab.requests({filter:"/api/submit", method:"POST"}));
   const pngPath = await tab.screenshot({format:"png"});
   console.log(pngPath);

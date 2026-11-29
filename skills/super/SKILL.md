@@ -9,7 +9,7 @@ description: "Explicit SUPER mode activation with OMP-native goal ownership and 
 
 On explicit activation, include `SUPER MODE ENABLED!` after any host-required opening. Reading or discussing this skill does not request its execution. SUPER activation persists for the session; a follow-up does not restart a workflow.
 
-The host handles activation, command aliases and native-mode selection. Discussed or quoted workflow names are not execution requests. `/stop-continuation` suspends automatic SUPER continuation in this session without clearing its records. A job result, reminder or ordinary follow-up is not `/resume-continuation`; do not revive suspended work on its authority.
+The host handles activation and native-mode selection. Discussed or quoted workflow names are not execution requests. `/stop-continuation` suspends automatic SUPER continuation in this session without clearing its records. A job result, reminder or ordinary follow-up is not `/resume-continuation`; do not revive suspended work on its authority.
 
 The selected model profile owns ordinary working methods; OMP owns tools, permissions, approvals and native modes. Follow the host's selected mode, settings, tool gates and thinking effort without adding competing orchestration or QA rules or replaying activation. Plain SUPER selects no specialised workflow or native execution keyword.
 

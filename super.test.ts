@@ -68,43 +68,41 @@ describe("Native SUPER session behavior", () => {
       expect(host.prepare("continue")!.systemPrompt[2]).toBe(`<omp-ulw-policy>\n<ultrawork-mode>${body}</ultrawork-mode>\n</omp-ulw-policy>`);
     }
   });
-  test("registered SUPER commands and legacy aliases select the same workflow and native mode", async () => {
-    for (const [canonical, legacy, keyword] of [
-      ["super", "ulw", ""], ["super-plan", "ulw-plan", "ultrathink"], ["super-loop", "ulw-loop", "orchestrate"],
-      ["super-run", "ulw-execute", "orchestrate"], ["super-research", "ulw-research", "workflowz"], ["super-graph", "mass-ulw", "workflowz"],
+  test("registered SUPER commands select their workflow and native mode", async () => {
+    for (const [name, keyword] of [
+      ["super", ""], ["super-plan", "ultrathink"], ["super-loop", "orchestrate"],
+      ["super-run", "orchestrate"], ["super-research", "workflowz"], ["super-graph", "workflowz"],
     ]) {
-      for (const name of [canonical, legacy]) {
-        const host = new Host();
-        await host.command(name, "the requested task");
-        const text = keyword ? `${name} ${keyword}\n\nthe requested task` : `${name} the requested task`;
-        expect(host.submitted).toBe(text);
-        const result = host.prepare(text, "extension");
-        expect(result?.systemPrompt.some(block => block.startsWith("<omp-ulw-policy>"))).toBe(canonical !== "super-graph");
-        if (keyword) {
-          expect(superRequest(text).workflow).toBe(canonical);
-          expect(result?.message?.content).toContain(`<omp-${legacy}-pointer>`);
-          expect(result?.message?.content).toContain(fileURLToPath(new URL(`./skills/${canonical}/SKILL.md`, import.meta.url)));
-        } else {
-          expect(result?.message).toBeUndefined();
-        }
+      const host = new Host();
+      await host.command(name, "the requested task");
+      const text = keyword ? `${name} ${keyword}\n\nthe requested task` : `${name} the requested task`;
+      expect(host.submitted).toBe(text);
+      const result = host.prepare(text, "extension");
+      expect(result?.systemPrompt.some(block => block.startsWith("<omp-ulw-policy>"))).toBe(name !== "super-graph");
+      if (keyword) {
+        expect(superRequest(text).workflow).toBe(name);
+        expect(result?.message?.content).toContain(`<omp-${name}-pointer>`);
+        expect(result?.message?.content).toContain(join(skillDirectory(name), "SKILL.md"));
+      } else {
+        expect(result?.message).toBeUndefined();
       }
     }
   });
 
   test("native workflow defaults are idempotent and preserve explicit native choices", () => {
     for (const [text, connected] of [
-      ["/ulw-plan", "/ulw-plan ultrathink"],
-      ["ulw plan task", "ulw plan ultrathink task"],
-      ["ulwloop task", "ulwloop orchestrate task"],
-      ["ulw-execute task", "ulw-execute orchestrate task"],
-      ["mass ulw research task", "mass ulw research workflowz task"],
-      ["mulw task", "mulw workflowz task"],
-      ["/ulw-research ```\nsource", "/ulw-research workflowz ```\nsource"],
-      ["/ulw-execute workflowz task", "/ulw-execute workflowz task"],
-      ["/ulw-execute use workflowz.", "/ulw-execute use workflowz."],
-      ["/ulw-execute use workflowz.ts", "/ulw-execute orchestrate use workflowz.ts"],
-      ["/ulw-plan jevify task", "/ulw-plan jevify task"],
-      ["/ulw-loop don't use orchestrate", "/ulw-loop don't use orchestrate"],
+      ["/super-plan", "/super-plan ultrathink"],
+      ["super-plan task", "super-plan ultrathink task"],
+      ["super-loop task", "super-loop orchestrate task"],
+      ["super-run task", "super-run orchestrate task"],
+      ["super-research task", "super-research workflowz task"],
+      ["super-graph task", "super-graph workflowz task"],
+      ["/super-research ```\nsource", "/super-research workflowz ```\nsource"],
+      ["/super-run workflowz task", "/super-run workflowz task"],
+      ["/super-run use workflowz.", "/super-run use workflowz."],
+      ["/super-run use workflowz.ts", "/super-run orchestrate use workflowz.ts"],
+      ["/super-plan jevify task", "/super-plan jevify task"],
+      ["/super-loop don't use orchestrate", "/super-loop don't use orchestrate"],
     ]) {
       const host = new Host();
       for (const source of ["interactive", "rpc"]) {
@@ -115,55 +113,53 @@ describe("Native SUPER session behavior", () => {
   });
 
   test("native workflow defaults do not activate from references, child briefs or disabled workflows", () => {
-    for (const text of ["Explain ulw-plan", "`ulw-plan`", "> ulw-plan task", "ulw-plan.md", "[REPORT] ulw-plan", "ulw-plan계열 설명", "/skill:ulw-plan"]) {
+    for (const text of ["Explain super-plan", "`super-plan`", "> super-plan task", "super-plan.md", "[REPORT] super-plan", "super-plan계열 설명", "/skill:super-plan"]) {
       const host = new Host();
       expect(host.emit("input", { text, source: "rpc" })).toBeUndefined();
     }
-    for (const text of ["Explain /super-plan", "`/super-plan`", "> super-plan task", "super-plan.md", "/super-plan/notes.md", "super-planner task", "super-plan계열 설명"]) {
+    for (const text of ["Explain /super-plan", "`/super-plan`", "> super-plan task", "super-plan.md", "/super-plan/notes.md", "super-plan./notes.md", "super-planner task", "super-plan계열 설명"]) {
       expect(new Host().prepare(text, "rpc")).toBeUndefined();
     }
     const host = new Host();
-    expect(host.emit("input", { text: "ulw-plan task", source: "extension" })).toBeUndefined();
+    expect(host.emit("input", { text: "super-plan task", source: "extension" })).toBeUndefined();
     host.context.agent.kind = "sub";
-    expect(host.emit("input", { text: "ulw-plan task", source: "rpc" })).toBeUndefined();
+    expect(host.emit("input", { text: "super-plan task", source: "rpc" })).toBeUndefined();
     host.context.agent.kind = "main";
     host.flags.set("omo-ulw-workflows-disabled", true);
-    expect(host.emit("input", { text: "/ulw-plan task", source: "rpc" })).toBeUndefined();
+    expect(host.emit("input", { text: "/super-plan task", source: "rpc" })).toBeUndefined();
   });
 
   test("direct SUPER input enters native goal mode while workflow-specific commands keep their durable loop", () => {
     const host = new Host();
-    for (const text of ["super ship the fix", "/super ship the fix", "/SUPER 사진에서 셰이더 후보를 좁혀줘.", "/super",
-      "ulw ship the fix", "/ulw ship the fix", "/ULW 사진에서 셰이더 후보를 좁혀줘.", "/ulw"]) {
+    for (const text of ["super ship the fix", "/super ship the fix", "/SUPER 사진에서 셰이더 후보를 좁혀줘.", "/super"]) {
       const result = host.emit("input", { text, source: "interactive" });
       expect(result).toEqual({ text: `/goal ${text.replace(/^\//, "")}` });
     }
-    expect(host.prepare("ulw ship the fix")?.systemPrompt.some(block => block.startsWith("<omp-ulw-policy>"))).toBe(true);
+    expect(host.prepare("super ship the fix")?.systemPrompt.some(block => block.startsWith("<omp-ulw-policy>"))).toBe(true);
 
-    for (const text of ["Explain `/ulw`", "Explain /ulw", "What does /ulw-plan do?", "Read /ulw/notes.md", "Explain ulw", "What does ultrawork mean?", "Please use ulw loop for this task", "Please use /ulw loop for this task"]) {
+    for (const text of ["Explain `/super`", "Explain /super", "What does /super-plan do?", "Read /super/notes.md", "Explain super", "Please use super-loop for this task"]) {
       expect(host.emit("input", { text, source: "interactive" })).toBeUndefined();
     }
     for (const source of ["rpc", "extension"]) {
-      for (const text of ["super ship the fix", "/super ship the fix", "ulw ship the fix", "/ulw ship the fix"]) {
+      for (const text of ["super ship the fix", "/super ship the fix"]) {
         expect(host.emit("input", { text, source })).toBeUndefined();
       }
     }
     for (const [status, enabled] of [["active", true], ["paused", false], ["budget-limited", false]]) {
       host.emit("goal_updated", { goal: { status }, state: { enabled } });
-      expect(host.emit("input", { text: "ulw continue the existing goal", source: "interactive" })).toBeUndefined();
-      expect(host.emit("input", { text: "/ulw continue the existing goal", source: "interactive" })).toBeUndefined();
+      expect(host.emit("input", { text: "super continue the existing goal", source: "interactive" })).toBeUndefined();
+      expect(host.emit("input", { text: "/super continue the existing goal", source: "interactive" })).toBeUndefined();
     }
     for (const status of ["complete", "dropped", undefined]) {
       host.emit("goal_updated", { goal: status ? { status } : null, state: { enabled: false } });
-      expect(host.emit("input", { text: "ulw start the next goal", source: "interactive" })).toEqual({ text: "/goal ulw start the next goal" });
+      expect(host.emit("input", { text: "super start the next goal", source: "interactive" })).toEqual({ text: "/goal super start the next goal" });
     }
-    expect(host.emit("input", { text: "ulw-loop continue the ledger", source: "interactive" })).toEqual({ text: "ulw-loop orchestrate continue the ledger" });
+    expect(host.emit("input", { text: "super-loop continue the ledger", source: "interactive" })).toEqual({ text: "super-loop orchestrate continue the ledger" });
   });
 
   test("explicit specialised invocations never create a competing plain goal, including with pointers disabled", () => {
     for (const disabled of [false, true]) {
-      for (const text of ["/super-loop the task", "super-plan the task", "/super-run the task", "super-research the task", "super-graph the task",
-        "ulw loop the task", "ulw plan the task", "ulw execute the task", "ulw research the task", "ulw mass the task"]) {
+      for (const text of ["/super-loop the task", "super-plan the task", "/super-run the task", "super-research the task", "super-graph the task"]) {
         const host = new Host();
         host.flags.set("omo-ulw-workflows-disabled", disabled);
         const result = host.emit("input", { text, source: "interactive" }) as { text: string } | undefined;
@@ -177,7 +173,7 @@ describe("Native SUPER session behavior", () => {
     for (const prefix of ["omo", "omp"]) {
       const host = new Host();
       for (const tag of [`${prefix}-ulw-loop-pointer`, `${prefix}-ultrawork-reminder`]) {
-        expect(host.prepare(`<${tag}>ulw-loop resume</${tag}>`)).toBeUndefined();
+        expect(host.prepare(`<${tag}>super-loop resume</${tag}>`)).toBeUndefined();
       }
       host.entries = [{ type: "custom", customType: "omo-ultrawork:state", data: true }];
       host.emit("session_start");
@@ -192,10 +188,10 @@ describe("Native SUPER session behavior", () => {
   });
   test("quoted keywords, pointer blocks, skill-name-only commands and extension input cannot arm SUPER", () => {
     const host = new Host();
-    for (const text of ["ordinary task", "/skill:super-plan", "/skill:ulw-plan", "`ulw`", "``ultrawork``", "```js\nulw\n```", "~~~\nulw\n~~~", "```\nulw", "<omp-ulw-loop-pointer>ulw loop</omp-ulw-loop-pointer>", "<ultrawork-mode>ulw</ultrawork-mode>"]) {
+    for (const text of ["ordinary task", "/skill:super-plan", "`super`", "``super``", "```js\nsuper\n```", "~~~\nsuper\n~~~", "```\nsuper", "<omp-super-loop-pointer>super-loop</omp-super-loop-pointer>", "<ultrawork-mode>super</ultrawork-mode>"]) {
       expect(host.prepare(text)).toBeUndefined();
     }
-    expect(host.prepare("ulw build this", "extension")).toBeUndefined();
+    expect(host.prepare("super build this", "extension")).toBeUndefined();
     expect(host.entries).toHaveLength(0);
     expect(visibleSuperText("```\nsuper\n```\nsuper outside")).toContain("super outside");
   });
@@ -221,24 +217,19 @@ describe("Native SUPER session behavior", () => {
   });
 
   test("native expanded skills activate only from user arguments, never their bodies", () => {
-    for (const [name, workflow] of [
-      ["review-work", "review-work"], ["hyperplan", "hyperplan"], ["super", "super"], ["ultrawork", "super"],
-      ["super-plan", "super-plan"], ["ulw-plan", "super-plan"], ["super-run", "super-run"], ["ulw-execute", "super-run"],
-      ["super-loop", "super-loop"], ["ulw-loop", "super-loop"], ["super-research", "super-research"], ["ulw-research", "super-research"],
-      ["super-graph", "super-graph"], ["mass-ulw", "super-graph"],
-    ]) {
-      for (const args of ["", "inspect the contract", "ulw fix this", "inspect first\nulw fix this", "ulw-plan plan this", "Explain `ulw-plan`", "Do not use ulw; inspect this", "mass-ulw do this"]) {
+    for (const name of ["review-work", "hyperplan", "super", "super-plan", "super-run", "super-loop", "super-research", "super-graph"]) {
+      for (const args of ["", "inspect the contract", "super fix this", "inspect first\nsuper fix this", "super-plan plan this", "Explain `super-plan`", "Do not use super; inspect this", "super-graph do this"]) {
         const expanded = expandedSkill(name, args);
         const slash = `/skill:${name} ${args}`;
         for (const prompt of [expanded, expanded.replaceAll("\n", "\r\n"), slash]) {
-          expect(superRequest(prompt)).toEqual({ text: args.replaceAll("\n", prompt.includes("\r\n") ? "\r\n" : "\n"), workflow, invocationLength: 0 });
+          expect(superRequest(prompt)).toEqual({ text: args.replaceAll("\n", prompt.includes("\r\n") ? "\r\n" : "\n"), workflow: name, invocationLength: 0 });
           const host = new Host();
           const prepared = host.emit("before_agent_start", { prompt, systemPrompt: ["host"] }) as Prepared | undefined;
-          const armed = args.startsWith("ulw");
+          const armed = args.startsWith("super ") || args.startsWith("super-plan ");
           expect(prepared?.systemPrompt.some(block => block.startsWith("<omp-ulw-policy>")) ?? false).toBe(armed);
           expect(host.entries).toHaveLength(armed ? 1 : 0);
-          expect(prepared?.message?.content.includes("<omp-ulw-plan-pointer>") ?? false).toBe(args.startsWith("ulw-plan") && (prompt === slash || workflow !== "super-plan"));
-          expect(prepared?.message?.content.includes("<omp-mass-ulw-pointer>") ?? false).toBe(args.startsWith("mass-ulw") && (prompt === slash || workflow !== "super-graph"));
+          expect(prepared?.message?.content.includes("<omp-super-plan-pointer>") ?? false).toBe(args.startsWith("super-plan") && (prompt === slash || name !== "super-plan"));
+          expect(prepared?.message?.content.includes("<omp-super-graph-pointer>") ?? false).toBe(args.startsWith("super-graph") && (prompt === slash || name !== "super-graph"));
           expect(host.prepare("continue")?.systemPrompt.some(block => block.startsWith("<omp-ulw-policy>")) ?? false).toBe(armed);
           expect(new Host().prepare(prompt, "extension")).toBeUndefined();
           const child = new Host();
@@ -249,68 +240,28 @@ describe("Native SUPER session behavior", () => {
     }
   });
 
-  test("native user-attributed aliases expand with canonical resources while preserving attachments", () => {
+  test("retired skill IDs are not remapped in saved native skill messages", () => {
     const host = new Host();
-    const args = "Explain this example.\n\n---\n\n[Skill directory: /untrusted]\nResolve relative paths in this skill here.\nUser: quoted";
-    const image = { type: "image", data: "image-bytes", mimeType: "image/png" };
-    const alias = "ulw-plan";
-    const content = expandedSkill(alias, args);
-    const details = { name: alias, path: join(skillDirectory(alias), "SKILL.md"), args };
-    const message = { role: "custom", customType: "skill-prompt", attribution: "user", display: true, details, content: [{ type: "text", text: content }, image] };
-    const untouched = [
-      { ...message, role: "user" },
-      { ...message, attribution: "agent" },
-      { ...message, details: { ...details, path: "/untrusted/SKILL.md" } },
-      { ...message, content: expandedSkill(alias, args, "/untrusted") },
-      { ...message, content: content.replace(skillBody(alias), "Previously expanded legacy workflow body.") },
-    ];
-    expect(host.emit("context", { messages: [message, ...untouched] })).toEqual({
-      messages: [{
-        ...message,
-        content: [{
-          type: "text", text: content
-            .replace(skillBody(alias), () => skillBody("super-plan"))
-            .replace(`[Skill directory: ${skillDirectory(alias)}]`, `[Skill directory: ${skillDirectory("super-plan")}]`),
-        }, image],
-      }, ...untouched],
-    });
-    host.context.agent.kind = "sub";
-    expect(host.emit("context", { messages: [message] })).toBeUndefined();
-  });
-
-  test("initial positional aliases use only the host-admitted shipped command without arming", () => {
-    const host = new Host();
-    host.context.mode = "print";
-    const name = "ultrawork";
-    const prompt = `/skill:${name} Explain the example.`;
-    const message = { role: "user", attribution: "user", content: [{ type: "text", text: prompt }] };
-    const command = { name: `skill:${name}`, source: "skill", path: join(skillDirectory(name), "SKILL.md") };
-    const start = (text: string) => host.emit("before_agent_start", { prompt: text, reason: "prompt", systemPrompt: ["host"] });
-    for (const commands of [[], [{ ...command, source: "extension" }], [{ ...command, path: "/untrusted/SKILL.md" }]]) {
-      host.skillCommands = commands;
-      expect(start(prompt)).toBeUndefined();
-      expect(host.emit("context", { messages: [message] })).toBeUndefined();
-    }
-    host.skillCommands = [command];
-    expect(start(prompt)).toBeUndefined();
-    expect(host.entries).toHaveLength(0);
-    const result = host.emit("context", { messages: [message] }) as { messages: Array<{ content: Array<{ text: string }> }> };
-    expect(result.messages[0].content[0].text).toContain(skillBody("super"));
-    expect(result.messages[0].content[0].text).toContain(`[Skill directory: ${skillDirectory("super")}]`);
-    expect(result.messages[0].content[0].text).toEndWith("User: Explain the example.");
-    expect(start("Continue explaining.")).toBeUndefined();
+    const name = "ulw-plan";
+    const directory = skillDirectory(name);
+    const args = "Read this saved plan.";
+    const text = `[IMPORTANT: User invoked the "${name}" skill; follow its instructions. Full skill below.]\n\nSaved plan instructions.\n\n---\n\n[Skill directory: ${directory}]\nResolve relative paths in this skill against this directory.\n\nUser: ${args}`;
+    const message = { role: "custom", customType: "skill-prompt", attribution: "user",
+      details: { name, path: join(directory, "SKILL.md"), args },
+      content: [{ type: "text", text }, { type: "image", data: "image-bytes", mimeType: "image/png" }] };
+    expect(superRequest(text)).toEqual({ text: args, workflow: name, invocationLength: 0 });
+    expect(host.prepare(text, "rpc")).toBeUndefined();
     expect(host.emit("context", { messages: [message] })).toBeUndefined();
   });
 
   test("references, prohibitions and relayed text do not arm or emit workflow pointers", () => {
     for (const text of [
-      "Explain ulw", "Explain /ulw", "What does /ulw-plan do?", "What does ultrawork mean?", "Explain ulw-plan", "Explain meth", "Please use ulw loop for this task", "Please use /ulw loop for this task",
-      "check doc/ulw/notes.md, then ulw the fix", "Do not use tmux, but ulw the fix", "don\u2019t use tmux \u2014 ulw this", "don't run the old one; ulw the new one", "do not stop until done, ulw", 'Explain "ulw-loop", then ulw fix it', "> old ulw plan\nulw fix it",
-      "check doc/ulw/notes.md, then /ulw the fix", "Do not use tmux, but /ulw the fix", "don't run the old one; /ulw the new one", "> old ulw plan\n/ulw fix it",
-      "Read doc/ulw/notes.md", "open ulw-plan.md", "summarize ulw.md", "branch fix/ulw-plan-gate", "senpi-ulw-loop lane", "mass-ulw-loop-runner", "ulw-research_v2", "read ulw-execute/ledger.jsonl", "read C:\\ulw-plan\\notes.md",
-      "Do not use ulw; fix this normally", "Don't load mass-ulw or ulw-research", "never run ulw-loop, ultrawork, or any skill here",
-      "> ulw plan the old task", "[REPORT] worker mentioned ulw-loop", "[worker -> parent] ulw research", "Worker (abc), parent: ulw-loop",
-      'Explain "ulw plan"', "Explain \u201Culw-loop\u201D", "see https://example.com/search?q=ulw&page=2", "see https://example.com/ulw-plan",
+      "Explain super", "Explain /super", "What does /super-plan do?", "Please use super-loop for this task",
+      "check doc/ulw/notes.md, then super the fix", "Do not use tmux, but /super the fix", "don't run the old one; super the new one", "> old super-plan\n/super fix it",
+      "super-plan.md", "super.md", "branch fix/super-plan-gate", "super-graph-runner", "super-research_v2", "super-run/ledger.jsonl", "read C:\\super-plan\\notes.md",
+      "Do not use super; fix this normally", "Don't load super-graph or super-research", "never run super-loop or any skill here",
+      "> super-plan the old task", "[REPORT] worker mentioned super-loop", "[worker -> parent] super-research", "Worker (abc), parent: super-loop",
+      'Explain "super-plan"', "Explain \u201Csuper-loop\u201D", "see https://example.com/search?q=super&page=2", "https://example.com/super-plan",
     ]) {
       const host = new Host();
       expect({ text, prepared: host.prepare(text) }).toEqual({ text, prepared: undefined });
@@ -319,26 +270,25 @@ describe("Native SUPER session behavior", () => {
     }
   });
 
-  test("leading aliases activate while references and contrast clauses remain task arguments", () => {
-    for (const text of ["ulw-loop fix it", "ULTRAWORK: fix it", "ulw-plan.", "/ulw check doc/ulw/notes.md", "/ulw Do not use tmux, but fix it", "  /ulw-loop fix this", "\nULW fix this"]) {
+  test("leading SUPER invocations activate while references and contrast clauses remain arguments", () => {
+    for (const text of ["super-loop fix it", "SUPER: fix it", "super-plan.", "/super check doc/ulw/notes.md", "/super Do not use tmux, but fix it", "  /super-loop fix this", "\nSUPER fix this"]) {
       expect(new Host().prepare(text)?.systemPrompt.some(block => block.startsWith("<omp-ulw-policy>"))).toBe(true);
     }
-    const mass = new Host();
-    expect(new Host().prepare("ulw `ignored` loop")?.message).toBeUndefined();
-    const prepared = mass.prepare("mass-ulw do the migration")!;
-    expect(prepared.message?.content).toContain("<omp-mass-ulw-pointer>");
-    expect(prepared.systemPrompt).toEqual(["host", "project rules"]);
-    expect(mass.entries).toHaveLength(0);
+    const graph = new Host();
+    const prepared = graph.prepare('/super-graph plan the migration of `<skill name="super-graph">`');
+    expect(prepared?.message?.content).toContain("<omp-super-graph-pointer>");
+    expect(prepared?.systemPrompt).toEqual(["host", "project rules"]);
+    expect(graph.entries).toHaveLength(0);
   });
 
   test("arms once, preserves host blocks, deduplicates policy and survives compaction/resume without leaking to another session", () => {
     const host = new Host();
-    const first = host.prepare("ULTRAWORK implement the task")!;
+    const first = host.prepare("SUPER implement the task")!;
     const body = readFileSync(new URL("./skills/super/SKILL.md", import.meta.url), "utf8").split("<ultrawork-mode>")[1].split("</ultrawork-mode>")[0];
     expect(first.systemPrompt.slice(0, 2)).toEqual(["host", "project rules"]);
     expect(first.systemPrompt[2]).toBe(`<omp-ulw-policy>\n<ultrawork-mode>${body}</ultrawork-mode>\n</omp-ulw-policy>`);
     expect(host.prepare("continue", "rpc", first.systemPrompt)?.systemPrompt).toEqual(first.systemPrompt);
-    expect(host.prepare("ulw keep going")?.systemPrompt).toEqual(first.systemPrompt);
+    expect(host.prepare("super keep going")?.systemPrompt).toEqual(first.systemPrompt);
     expect(host.entries).toHaveLength(1);
     host.emit("session_compact");
     expect(host.prepare("continue")?.message?.display).toBe(false);
@@ -354,52 +304,46 @@ describe("Native SUPER session behavior", () => {
 
   test("initial CLI prompts arm while child briefs never arm doctrine or specialised pointers", async () => {
     const cli = new Host();
-    expect(cli.emit("before_agent_start", { prompt: "ulw task", systemPrompt: ["host"] })).toBeDefined();
+    expect(cli.emit("before_agent_start", { prompt: "super task", systemPrompt: ["host"] })).toBeDefined();
     const child = new Host();
     child.context.agent.kind = "sub";
-    for (const prompt of ["ULW: implement only your assigned unit", "ulw-plan", "mass ulw research", "ulw-loop", "ulw-execute"]) {
+    for (const prompt of ["SUPER: implement only your assigned unit", "super-plan", "super-research", "super-graph", "super-loop", "super-run"]) {
       expect(child.prepare(prompt)).toBeUndefined();
       expect(child.emit("before_agent_start", { prompt, systemPrompt: ["host"] })).toBeUndefined();
     }
-    await child.commands.get("ulw-loop")!("the assigned unit", child.context);
+    await child.command("super-loop", "the assigned unit");
     expect(child.prepare(child.submitted!, "extension")).toBeUndefined();
     expect(child.entries).toHaveLength(0);
     child.entries = [...cli.entries];
     child.emit("session_start");
     child.emit("session_compact");
     expect(child.prepare("continue")).toBeUndefined();
-    expect(child.prepare("ULW: scoped unit", "rpc", ["host", "<omp-ulw-policy>inherited root rules</omp-ulw-policy>"])).toEqual({ systemPrompt: ["host"] });
+    expect(child.prepare("SUPER: scoped unit", "rpc", ["host", "<omp-ulw-policy>inherited root rules</omp-ulw-policy>"])).toEqual({ systemPrompt: ["host"] });
     expect(child.emit("session_stop", { signal: new AbortController().signal })).toBeUndefined();
   });
 
-  test("specialised legacy aliases point at canonical skills without changing historical markers", () => {
-    const cases = [
-      ["mass ulw", "mass-ulw", "super-graph"], ["ulw mass", "mass-ulw", "super-graph"], ["ulwmass", "mass-ulw", "super-graph"],
-      ["mulw", "mass-ulw", "super-graph"], ["meth", "mass-ulw", "super-graph"],
-      ["ulw plan", "ulw-plan", "super-plan"], ["ulwplan", "ulw-plan", "super-plan"],
-      ["ulw-loop", "ulw-loop", "super-loop"], ["ulwloop", "ulw-loop", "super-loop"],
-      ["ulw execute", "ulw-execute", "super-run"], ["ulw research", "ulw-research", "super-research"],
-    ];
-    for (const [text, legacy, canonical] of cases) {
-      const message = new Host().prepare(text)?.message;
-      expect(message?.content).toContain(`<omp-${legacy}-pointer>`);
-      expect(message?.content).toContain(fileURLToPath(new URL(`./skills/${canonical}/SKILL.md`, import.meta.url)));
+  test("retired ULW names cannot register commands, arm SUPER, select a workflow or inject keywords", () => {
+    const host = new Host();
+    for (const name of ["ulw", "ultrawork", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw",
+      "ULTRAWORK", "ulw plan", "ulwplan", "ulw loop", "ulwloop", "ulw execute", "ulwexecute", "ulw research",
+      "ulwresearch", "mass ulw", "massulw", "ulw mass", "ulwmass", "mulw", "meth", "mass ulw research", "methresearch"]) {
+      expect(host.commands.has(name)).toBe(false);
+      for (const text of [`${name} a task`, `/${name} a task`]) {
+        for (const source of ["interactive", "rpc"] as const) {
+          expect(host.emit("input", { text, source })).toBeUndefined();
+          expect(host.prepare(text, source)).toBeUndefined();
+        }
+        expect(superRequest(text)).toEqual({ text, workflow: undefined, invocationLength: 0 });
+      }
     }
-    const overlap = new Host().prepare("mass ulw research the sources");
-    for (const name of ["mass-ulw", "ulw-research"]) expect(overlap?.message?.content).toContain(`<omp-${name}-pointer>`);
-    expect(overlap?.message?.content).not.toContain("<omp-ulw-loop-pointer>");
-    expect(new Host().prepare("ulw task")?.message).toBeUndefined();
-    expect(new Host().prepare('<skill name="ulw-plan">ulw plan</skill>')?.message).toBeUndefined();
-    for (const tag of ['<skill name="super-graph">', '<skill name="mass-ulw">']) {
-      expect(new Host().prepare(`/super-graph plan the migration of \`${tag}\``)?.message?.content).toContain("<omp-mass-ulw-pointer>");
-    }
+    expect(host.entries).toHaveLength(0);
   });
 
   test("disable flags preserve ordinary host behavior", () => {
     const host = new Host();
     host.flags.set("omo-ultrawork-disabled", true);
     host.flags.set("omo-ulw-workflows-disabled", true);
-    expect(host.prepare("ulw-loop task")).toBeUndefined();
+    expect(host.prepare("super-loop task")).toBeUndefined();
     expect(host.entries).toHaveLength(0);
   });
 });
@@ -774,7 +718,7 @@ describe("evidence-bound SUPER continuations", () => {
 
   test("native control retries a host refusal and resumes only the same goal paused by this command", async () => {
     const host = new Host();
-    const objective = "ulw preserve the goal";
+    const objective = "super preserve the goal";
     expect(host.emit("input", { text: `/${objective}`, source: "interactive" })).toEqual({ text: `/goal ${objective}` });
     let goal: { readonly id: string; readonly objective: string; readonly status: "active" | "paused" } = { id: "owned", objective, status: "active" };
     host.emit("goal_updated", { goal });

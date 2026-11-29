@@ -57,79 +57,29 @@ test("registered skill metadata and relative resource links resolve inside the s
   }
 });
 
-test("canonical workflow templates and legacy aliases point to canonical skill resources", () => {
-  const routes = {
-    superstack: "superstack",
-    "super-plan": "super-plan",
-    "super-run": "super-run",
-    "super-loop": "super-loop",
-    "super-research": "super-research",
-    "super-graph": "super-graph",
-    "ulw-plan": "super-plan",
-    "ulw-execute": "super-run",
-    "ulw-loop": "super-loop",
-    "ulw-research": "super-research",
-    "mass-ulw": "super-graph",
-  } as const;
-  for (const [command, skill] of Object.entries(routes)) {
+test("workflow templates resolve the matching SUPER skill resources", () => {
+  for (const command of ["superstack", "super-plan", "super-run", "super-loop", "super-research", "super-graph"]) {
     const template = new URL(`./prompts/${command}.md`, import.meta.url);
     const source = readFileSync(template, "utf8");
     const target = source.split("`")[1];
-    expect(target).toBe(`../skills/${skill}/SKILL.md`);
+    expect(target).toBe(`../skills/${command}/SKILL.md`);
     expect(lstatSync(new URL(target, template)).isFile()).toBe(true);
   }
 });
 
-test("published workflow bookmarks land on the matching canonical section", () => {
-  const bookmarks = [
-    ["mass-ulw/SKILL.md", "super-graph/SKILL.md", ["recovery-and-resume"]],
-    ["mass-ulw/references/planning.md", "super-graph/references/planning.md", ["attempt-record", "operator-controls", "reconciling-after-resume", "verification"]],
-    ["ulw-loop/references/full-workflow.md", "super-loop/references/full-workflow.md", ["dynamic-steering", "final-quality-gate"]],
-    ["ulw-loop/references/omp-contract.md", "super-loop/references/omp-contract.md", ["continuation-and-evidence", "native-plan-submission", "waiting-for-native-results"]],
-    ["ulw-plan/references/full-workflow.md", "super-plan/references/full-workflow.md", ["dependencies-and-verification-evidence"]],
-    ["ulw-research/SKILL.md", "super-research/SKILL.md", ["collection-and-evidence-independence"]],
-    ["ulw-research/references/deliverable-phase.md", "super-research/references/deliverable-phase.md", ["edition-fidelity", "7-show-the-html-report"]],
-    ["ulw-research/references/report-visualization.md", "super-research/references/report-visualization.md", ["reference-compare--requested-visual-reproductions-only"]],
-  ] as const;
-  const sections = (file: string) => {
-    const source = readFileSync(file, "utf8").replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "");
-    return new Map(source.split(/^#{1,6} +(.+)$/m).slice(1).flatMap((part, index, parts) => {
-      if (index % 2 !== 0) return [];
-      const slug = part.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/ /g, "-");
-      return [[slug, parts[index + 1]] as const];
-    }));
-  };
-  for (const [legacy, canonical, fragments] of bookmarks) {
-    const path = join(root, legacy);
-    const target = join(root, canonical);
-    const oldSections = sections(path);
-    const newSections = sections(target);
-    for (const fragment of fragments) {
-      const links = [...(oldSections.get(fragment) ?? "").matchAll(/\]\(([^#\s)]+)#([-\w]+)\)/g)];
-      expect(links.map(([, href, anchor]) => `${resolve(dirname(path), href)}#${anchor}`)).toContain(`${target}#${fragment}`);
-      expect(newSections.has(fragment)).toBe(true);
-    }
-  }
-});
-
-test("published legacy workflow CLI paths still execute the installed tools", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "super-cli-compat-"));
+test("SUPER Loop and Research CLI entry points run under Node", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "super-cli-"));
   try {
     writeFileSync(join(cwd, "inputs.json"), JSON.stringify(["evidence.txt"]));
     writeFileSync(join(cwd, "evidence.txt"), "Relevant input.");
     const cases = [
       {
-        path: "ulw-plan/scripts/scaffold-plan.mjs",
-        args: ["compat", "--stdout", "--draft-only"],
-        output: { draft: { path: join("doc", "drafts", "compat.md") } },
-      },
-      {
-        path: "ulw-loop/scripts/verify-state.mjs",
+        path: "super-loop/scripts/verify-state.mjs",
         args: ["snapshot-files", "inputs.json"],
         output: { tree: "explicit-files", capture_inputs: ["evidence.txt"] },
       },
       {
-        path: "ulw-research/scripts/report-tools.mjs",
+        path: "super-research/scripts/report-tools.mjs",
         args: ["--help", "--json"],
         output: { commands: expect.arrayContaining(["fact verify", "outcome verify"]) },
       },

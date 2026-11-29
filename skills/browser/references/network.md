@@ -99,10 +99,16 @@ claim complete images/scripts/styles/WebSocket coverage on Tern.
 
 ## Cursor-based console and error evidence
 
-Use this recipe only when the live host advertises the **18.20** contract:
+Use this recipe when the live host advertises cursor-based diagnostics:
 `console({ level?, since?, limit?, clear? })` and `errors({ since?, limit?, clear? })` each return
 `{ entries, nextSeq, dropped }`. It is an envelope, not an array. Read `.entries` in JavaScript or
 `["entries"]` in Python. `since` is a sequence cursor, not a timestamp or a request-log cursor.
+
+In [OMP 19.3.0](https://github.com/can1357/oh-my-pi/blob/v19.3.0/docs/tools/browser.md#L105),
+the first `console()` or `errors()` call on a public tab starts recording both streams.
+`captureStartedAt`, when present, is the Unix time in milliseconds at which recording began;
+events before it were not recorded. Local and development pages record from load.
+An empty result is not evidence of a clean load if capture began after navigation.
 
 Record separate console/error cursors before navigation or the triggering action, without clearing
 history. After the actual scenario and its semantic wait, read the later entries:
@@ -120,6 +126,8 @@ const errorBatch = await tab.errors({ since: errorCursor });
 console.log({
   consoleEntries: consoleBatch.entries,
   errorEntries: errorBatch.entries,
+  captureStartedAt: consoleBefore.captureStartedAt ?? errorsBefore.captureStartedAt,
+  startCursors: { console: consoleCursor, errors: errorCursor },
   cursors: { console: consoleBatch.nextSeq, errors: errorBatch.nextSeq },
   droppedBefore: { console: consoleBefore.dropped, errors: errorsBefore.dropped },
   droppedAfter: { console: consoleBatch.dropped, errors: errorBatch.dropped },

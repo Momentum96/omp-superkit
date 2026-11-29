@@ -57,11 +57,10 @@ export interface SuperApi {
   on(event: "session_stop", handler: (event: { signal: AbortSignal }, ctx: SuperContext) => { continue: true; additionalContext: string } | undefined): void;
 }
 
-// Keep persisted session keys, prompt markers and shipped CLI flags stable across the rebrand.
+// Keep persisted session keys, policy markers and shipped CLI flags stable.
 const stateType = "omo-ultrawork:state";
 const skillRoot = fileURLToPath(new URL("./skills/", import.meta.url));
 const superCommand = "super";
-const legacyCommand = "ulw";
 const skillBodies = new Map<string, string>();
 function shippedSkillBody(name: string): string {
   const cached = skillBodies.get(name);
@@ -72,37 +71,28 @@ function shippedSkillBody(name: string): string {
 }
 export const superDirective = shippedSkillBody(superCommand).split("<ultrawork-mode>")[1].split("</ultrawork-mode>")[0];
 const segmentEnd = String.raw`(?![-_.]?[A-Za-z0-9])`;
-const notIntoIdentifier = String.raw`(?![-_](?!(?:loop|plan|research|execute|mass)${segmentEnd})[A-Za-z0-9]|\.[A-Za-z0-9])(?![-_.]?[A-Za-z0-9]*[/\\])`;
-// A mode invocation leads the input; aliases inside the task remain ordinary text.
+// A mode invocation leads the input; mentions inside the task remain ordinary text.
 const invocationStart = String.raw`^\s*\/?`;
 const invocationEnd = String.raw`(?=[\s:.,!?]|$)`;
-const legacyMode = "(?:ultrawork|ulw)";
-const nativeGoalInvocation = new RegExp(String.raw`${invocationStart}(?:${superCommand}|${legacyMode})\b${segmentEnd}${invocationEnd}`, "i");
+const workflowEnd = segmentEnd + String.raw`(?!\.[/\\])` + invocationEnd;
+const nativeGoalInvocation = new RegExp(invocationStart + superCommand + segmentEnd + invocationEnd, "i");
 const nativeKeyword = /(?<![\p{L}\p{N}_./\\-])(?<!::)(?:ultrathink|orchestrate|workflowz|jevify)(?![\p{L}\p{N}_/\\-])(?!\.[\p{L}\p{N}_-])(?!\()/u;
 const superPolicyBlock = /^<(?:om[op]-ulw-policy|omp-ulw-continuation-paused)>/;
-type Workflow = { readonly name: string; readonly pattern: RegExp; readonly legacyName?: string; readonly nativeKeyword?: string };
-const workflowSpecs: readonly Workflow[] = [
-  { name: "super-graph", legacyName: "mass-ulw", pattern: /\b(?:mass[\s-]*ulw|ulw[\s-]*mass|mulw|meth)\b/i, nativeKeyword: "workflowz" },
-  { name: "super-plan", legacyName: "ulw-plan", pattern: /\bulw[\s-]*plan\b/i, nativeKeyword: "ultrathink" },
-  { name: "super-loop", legacyName: "ulw-loop", pattern: /\bulw[\s-]*loop\b/i, nativeKeyword: "orchestrate" },
-  { name: "super-run", legacyName: "ulw-execute", pattern: /\bulw[\s-]*execute\b/i, nativeKeyword: "orchestrate" },
-  { name: "super-research", legacyName: "ulw-research", pattern: /\b(?:ulw|mass[\s-]*ulw|ulw[\s-]*mass|mulw|meth)[\s-]*research\b/i, nativeKeyword: "workflowz" },
+type Workflow = { readonly name: string; readonly pattern: RegExp; readonly nativeKeyword?: string };
+const workflows: readonly Workflow[] = [
+  ...([
+    ["super-graph", "workflowz"],
+    ["super-plan", "ultrathink"],
+    ["super-loop", "orchestrate"],
+    ["super-run", "orchestrate"],
+    ["super-research", "workflowz"],
+  ] as const).map(([name, nativeKeyword]) => ({
+    name, nativeKeyword, pattern: new RegExp(invocationStart + name + workflowEnd, "i"),
+  })),
   ...["browser", "computer-use", "ultimate-browsing", "coding-agent-sessions", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "hyperplan", "memory-advisor", "reflection", "init-deep", "ast-grep", "lsp-setup", "refactor"].map(name => ({
-    name, pattern: new RegExp(name + String.raw`(?=\s|$)`, "i"),
+    name, pattern: new RegExp(invocationStart + name + String.raw`(?=\s|$)`, "i"),
   })),
 ];
-const workflows = workflowSpecs.map(workflow => {
-  const pattern = workflow.legacyName ? String.raw`(?:${workflow.name}\b|${workflow.pattern.source})` : workflow.pattern.source;
-  return { ...workflow, pattern: new RegExp(invocationStart + pattern + notIntoIdentifier + invocationEnd, "i") };
-});
-// /super-graph selects only its graph workflow.
-const superMode = [superCommand, ...workflows.flatMap(({ name, legacyName }) => legacyName && name !== "super-graph" ? [name] : [])].join("|");
-const superInvocation = new RegExp(String.raw`${invocationStart}(?:${legacyMode}\b${notIntoIdentifier}|(?:${superMode})\b${segmentEnd}${invocationEnd})`, "i");
-
-function canonicalSkillName(name: string): string {
-  if (name === "ultrawork") return superCommand;
-  return workflows.find(workflow => workflow.legacyName === name)?.name ?? name;
-}
 
 const slashSkill = /^\s*\/skill:([\w-]+)(?=\s|$)\s*/;
 const skillInvocationHeader = /^\s*\[IMPORTANT: User invoked the "([^"\r\n]+)" skill; follow its instructions\. Full skill below\.\]\r?\n\r?\n/;
@@ -113,7 +103,7 @@ function nativeSkillInvocation(text: string) {
   if (!header) return;
   const footer = skillInvocationFooter.exec(text.trimEnd());
   if (footer && footer.index >= header[0].length) {
-    return { name: header[1], directory: footer[1], args: footer[2] ?? "", bodyStart: header[0].length, bodyEnd: footer.index };
+    return { name: header[1], directory: footer[1], args: footer[2] ?? "" };
   }
 }
 
@@ -151,16 +141,16 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
   const skill = /^\s*\[IMPORTANT:\s*User invoked the "([^"\r\n]+)" skill;/.exec(prompt);
   if (expanded) {
     text = expanded.args;
-    workflow = canonicalSkillName(expanded.name);
+    workflow = expanded.name;
   } else if (skill && !skillInvocationHeader.test(prompt)) {
     // Keep intent classification for abbreviated envelopes; they do not deduplicate pointers.
     text = prompt.trimEnd().match(/\r?\n\[Skill directory: [^\r\n]+\]\r?\nResolve relative paths in this skill[^\r\n]*(?:\r?\nUser: ([\s\S]*))?$/)?.[1] ?? "";
-    workflow = canonicalSkillName(skill[1]);
+    workflow = skill[1];
   } else {
     const command = slashSkill.exec(prompt);
     if (command) {
       text = prompt.slice(command[0].length);
-      workflow = canonicalSkillName(command[1]);
+      workflow = command[1];
     } else {
       const visible = visibleSuperText(prompt);
       const stack = superstackPrefix(visible);
@@ -168,12 +158,14 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
         workflow = "superstack";
         invocationLength = stack.length;
       } else {
-        const invocation = workflows.flatMap(candidate => {
+        for (const candidate of workflows) {
           const match = candidate.pattern.exec(visible);
-          return match ? [{ name: candidate.name, length: match[0].length }] : [];
-        }).sort((a, b) => b.length - a.length)[0];
-        workflow = invocation?.name;
-        invocationLength = invocation?.length ?? superInvocation.exec(visible)?.[0].length ?? 0;
+          if (!match) continue;
+          workflow = candidate.name;
+          invocationLength = match[0].length;
+          break;
+        }
+        if (!workflow) invocationLength = nativeGoalInvocation.exec(visible)?.[0].length ?? 0;
       }
     }
   }
@@ -197,7 +189,6 @@ export function registerSuper(pi: SuperApi): void {
   let rearmed = false;
   let inputSource: InputEvent["source"] | undefined;
   let commandPending = false;
-  let initialAlias: { readonly name: string; readonly prompt: string } | undefined;
   let continuationFingerprint: string | undefined;
   let consecutiveContinuations = 0;
   const resetProgress = (fingerprint?: string) => { continuationFingerprint = fingerprint; consecutiveContinuations = 0; };
@@ -205,22 +196,18 @@ export function registerSuper(pi: SuperApi): void {
 
   const withNativeKeyword = (text: string, ctx: SuperContext): InputEventResult | undefined => {
     if (ctx.agent.kind !== "main" || pi.getFlag("omo-ulw-workflows-disabled")) return;
-    const start = text.match(/^\s*\/?/)?.[0].length ?? 0;
-    const visible = visibleSuperText(text.slice(start));
-    // Prefer the longest alias so "mass ulw research" stays one invocation.
-    const invocation = workflows.flatMap(workflow => {
+    const visible = visibleSuperText(text);
+    for (const workflow of workflows) {
+      if (!workflow.nativeKeyword) continue;
       const match = workflow.pattern.exec(visible);
-      return workflow.nativeKeyword && match?.index === 0 && /^(?:\s|$)/.test(visible.slice(match[0].length))
-        ? [{ keyword: workflow.nativeKeyword, length: match[0].length }] : [];
-    }).sort((a, b) => b.length - a.length)[0];
-    if (!invocation) return;
-    const end = start + invocation.length;
-    // A user-supplied native word, including a quoted or negated mention, owns
-    // selection. Let OMP's matcher decide whether it actually activates.
-    if (nativeKeyword.test(text.slice(end))) return { text };
-    // Put the trigger before arguments so an unclosed code fence cannot hide it.
-    // OMP owns notices, tool/settings gates, deduplication and thinking effort.
-    return { text: `${text.slice(0, end)} ${invocation.keyword}${text.slice(end)}` };
+      if (!match) continue;
+      const end = match[0].length;
+      if (!/^(?:\s|$)/.test(visible.slice(end))) return;
+      // A user-supplied native word, even quoted or negated, owns selection.
+      if (nativeKeyword.test(text.slice(end))) return { text };
+      // Put the trigger before arguments so an unclosed fence cannot hide it.
+      return { text: `${text.slice(0, end)} ${workflow.nativeKeyword}${text.slice(end)}` };
+    }
   };
 
   for (const event of ["session_start", "session_switch", "session_branch", "session_tree"] as const) pi.on(event, (_payload, ctx) => {
@@ -230,7 +217,6 @@ export function registerSuper(pi: SuperApi): void {
     rearmed = false;
     inputSource = undefined;
     commandPending = false;
-    initialAlias = undefined;
     resetProgress();
     for (const entry of ctx.sessionManager.getBranch()) {
       if (entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean") armed = entry.data;
@@ -254,91 +240,38 @@ export function registerSuper(pi: SuperApi): void {
     if (connected) return connected;
     // Native /goal is a TUI command; RPC text would only persist a fake command.
     if (ctx.agent.kind !== "main" || event.source !== "interactive" || continuation.isStopped(ctx) || continuation.hasNativeGoal(ctx)) return;
-    // Route the slash alias before its handler calls sendUserMessage(), which
+    // Route /super before its handler calls sendUserMessage(), which
     // bypasses command expansion and cannot create a native goal.
-    const text = event.text.replace(/^(\s*)\/(super|ulw)(?=\s|$)/i, "$1$2");
+    const text = event.text.replace(/^(\s*)\/(super)(?=\s|$)/i, "$1$2");
     const visible = visibleSuperText(text);
-    if (nativeGoalInvocation.test(visible) && !workflows.some(workflow => workflow.pattern.test(visible)) && !/^\s*\/goal(?:\s|$)/i.test(event.text)) {
+    if (nativeGoalInvocation.test(visible)) {
       continuation.expectGoal(ctx, text.trim());
       return { text: `/goal ${text}` };
     }
   });
-  for (const { name, legacyName } of [{ name: superCommand, legacyName: legacyCommand }, ...workflows]) {
+  for (const { name } of [{ name: superCommand }, ...workflows]) {
     // OMP owns /browser for headless/visible mode; keep that builtin intact.
     const primary = name === "browser" ? "web-browser" : name;
-    for (const registered of legacyName ? [primary, legacyName] : [primary]) {
-      pi.registerCommand(registered, {
-        description: registered !== primary ? `Legacy alias for /${primary}` : name === superCommand ? "Enable SUPER mode" : `Run the ${primary} workflow`,
-        handler: async (args, ctx) => {
-          commandPending = true;
-          resetProgress();
-          // Slash expansion is disabled by sendUserMessage(); the input hook
-          // above owns the interactive native goal route.
-          const invocation = name === "browser" ? name : registered;
-          const text = name === superCommand ? `${invocation}${args ? ` ${args}` : ""}` : `${invocation}\n\n${args}`;
-          pi.sendUserMessage(withNativeKeyword(text, ctx)?.text ?? text);
-        },
-      });
-    }
+    pi.registerCommand(primary, {
+      description: name === superCommand ? "Enable SUPER mode" : `Run the ${primary} workflow`,
+      handler: async (args, ctx) => {
+        commandPending = true;
+        resetProgress();
+        // Slash expansion is disabled by sendUserMessage(); the input hook
+        // above owns the interactive native goal route.
+        const text = name === superCommand ? `${name}${args ? ` ${args}` : ""}` : `${name}\n\n${args}`;
+        pi.sendUserMessage(withNativeKeyword(text, ctx)?.text ?? text);
+      },
+    });
   }
 
-  // Native TUI and RPC skill dispatch yields a user-attributed custom message.
-  // Change only its model-facing text so aliases retain native authorization,
-  // model mentions, attachments and transcript identity. Initial CLI prompts
-  // can bypass that dispatch; admit those only through the host's live roster.
   pi.on("context", (event, ctx) => {
-    if (ctx.agent.kind !== "main") return;
-    let changed = false;
-    const initialIndex = initialAlias ? event.messages.findLastIndex(message => message.role === "user" && message.attribution === "user") : -1;
-    const messages = event.messages.map((message, index) => {
-      const details = message.details;
-      const native = message.role === "custom" && message.customType === "skill-prompt" && message.attribution === "user" &&
-        typeof details === "object" && details !== null && "name" in details && typeof details.name === "string" &&
-        canonicalSkillName(details.name) !== details.name && "path" in details && details.path === join(skillRoot, details.name, "SKILL.md")
-        ? details.name : undefined;
-      const initial = index === initialIndex ? initialAlias : undefined;
-      if (!native && !initial) return message;
-      const expand = (text: string) => {
-        if (initial && text === initial.prompt) {
-          const target = canonicalSkillName(initial.name);
-          const args = text.replace(slashSkill, "").trimEnd();
-          return `[IMPORTANT: User invoked the "${initial.name}" skill; follow its instructions. Full skill below.]\n\n${shippedSkillBody(target)}\n\n---\n\n[Skill directory: ${join(skillRoot, target)}]\nResolve relative paths in this skill against this absolute directory.${args ? `\nUser: ${args}` : ""}`;
-        }
-        const envelope = nativeSkillInvocation(text);
-        if (!native || envelope?.name !== native || envelope.directory !== join(skillRoot, native)) return text;
-        // Transcripts predating the alias can already contain a full skill.
-        // Only resolve the shipped pointer; never replace historical instructions.
-        if (text.slice(envelope.bodyStart, envelope.bodyEnd).replaceAll("\r\n", "\n") !== shippedSkillBody(native).replaceAll("\r\n", "\n")) return text;
-        const target = canonicalSkillName(native);
-        const footer = text.slice(envelope.bodyEnd).replace(`[Skill directory: ${envelope.directory}]`, () => `[Skill directory: ${join(skillRoot, target)}]`);
-        return text.slice(0, envelope.bodyStart) + shippedSkillBody(target) + footer;
-      };
-      const content = message.content;
-      if (!Array.isArray(content)) {
-        if (typeof content !== "string") return message;
-        const text = expand(content);
-        if (text === content) return message;
-        changed = true;
-        return { ...message, content: text };
-      }
-      let replaced = false;
-      const blocks = content.map((block: unknown) => {
-        if (replaced || typeof block !== "object" || block === null || !("type" in block) || block.type !== "text" ||
-          !("text" in block) || typeof block.text !== "string") return block;
-        const text = expand(block.text);
-        if (text === block.text) return block;
-        replaced = changed = true;
-        return { ...block, text };
-      });
-      return replaced ? { ...message, content: blocks } : message;
-    });
-    const projected = stack.project(messages, ctx);
-    return projected ? { messages: projected } : changed ? { messages } : undefined;
+    const messages = stack.project(event.messages, ctx);
+    return messages ? { messages } : undefined;
   });
 
   pi.on("before_agent_start", (event, ctx) => {
     continuation.expectGoal(ctx, undefined);
-    initialAlias = undefined;
     if (ctx.agent.kind !== "main") {
       inputSource = undefined;
       commandPending = false;
@@ -351,12 +284,6 @@ export function registerSuper(pi: SuperApi): void {
     text = visibleSuperText(text);
     // Initial CLI prompts may bypass the input event; child briefs never arm workflows.
     const eligible = commandPending || inputSource !== "extension";
-    const initial = event.reason !== "revive" && inputSource === undefined &&
-      (ctx.mode === "print" || ctx.mode === "json" || ctx.mode === "tui") ? slashSkill.exec(event.prompt)?.[1] : undefined;
-    if (initial && canonicalSkillName(initial) !== initial && pi.getCommands().some(command =>
-      command.source === "skill" && command.name === `skill:${initial}` && command.path === join(skillRoot, initial, "SKILL.md"))) {
-      initialAlias = { name: initial, prompt: event.prompt };
-    }
     if (event.reason !== "revive") {
       stack.prepare({
         prompt: event.prompt,
@@ -366,14 +293,15 @@ export function registerSuper(pi: SuperApi): void {
     }
     inputSource = undefined;
     commandPending = false;
-    const loadedSkill = initialAlias?.name ?? nativeSkillInvocation(event.prompt)?.name;
-    const selected = eligible && !pi.getFlag("omo-ulw-workflows-disabled")
-      ? workflows.filter(({ name, pattern }) => pattern.test(text) && (!loadedSkill || name !== canonicalSkillName(loadedSkill))) : [];
-    if (!pi.getFlag("omo-ultrawork-disabled") && eligible && superInvocation.test(text)) {
+    const workflow = eligible ? workflows.find(candidate => candidate.pattern.test(text)) : undefined;
+    const selected = workflow && !pi.getFlag("omo-ulw-workflows-disabled") &&
+      workflow.name !== nativeSkillInvocation(event.prompt)?.name ? workflow : undefined;
+    if (!pi.getFlag("omo-ultrawork-disabled") && eligible &&
+      (nativeGoalInvocation.test(text) || (workflow?.nativeKeyword && workflow.name !== "super-graph"))) {
       if (!armed) { armed = true; pi.appendEntry(stateType, true); }
     }
     const stopped = continuation.isStopped(ctx);
-    if (!stopped && (!armed || pi.getFlag("omo-ultrawork-disabled")) && selected.length === 0) {
+    if (!stopped && (!armed || pi.getFlag("omo-ultrawork-disabled")) && !selected) {
       const blocks = event.systemPrompt.filter(block => !block.startsWith("<omp-ulw-continuation-paused>"));
       return blocks.length === event.systemPrompt.length ? undefined : { systemPrompt: blocks };
     }
@@ -384,10 +312,12 @@ export function registerSuper(pi: SuperApi): void {
       // Keep one current policy across compaction and provider fallback.
       blocks.push(`<omp-ulw-policy>\n<ultrawork-mode>${superDirective}</ultrawork-mode>\n</omp-ulw-policy>`);
     }
-    const pointers = selected.map(({ name, legacyName }) => {
-      const tag = `omp-${legacyName ?? name}-pointer`;
-      return `<${tag}>The user explicitly invoked ${name}. Read ${join(skillRoot, name, "SKILL.md")} and follow its workflow contract. This session's run id is ${ctx.sessionManager.getSessionId()}.</${tag}>`;
-    });
+    const pointers: string[] = [];
+    if (selected) {
+      const { name } = selected;
+      const tag = `omp-${name}-pointer`;
+      pointers.push(`<${tag}>The user explicitly invoked ${name}. Read ${join(skillRoot, name, "SKILL.md")} and follow its workflow contract. This session's run id is ${ctx.sessionManager.getSessionId()}.</${tag}>`);
+    }
     if (rearmed && !stopped) {
       pointers.unshift("<omp-ultrawork-reminder>SUPER mode is already active. Resume the existing OMP goal or selected workflow state; do not create a duplicate goal or repeat completed work.</omp-ultrawork-reminder>");
       rearmed = false;

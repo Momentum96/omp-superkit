@@ -31,11 +31,11 @@ const server = Bun.serve({
     const step = main ? turn.calls.length : 0;
     const work = "Write the requested scoped artifact";
     const tools = turn.artifact && step === 1
-      ? [{ name: "todo", arguments: { i: "Tracking scoped work", op: "init", items: [work] } }]
+      ? [{ name: "todo", arguments: { op: "init", items: [work] } }]
       : turn.artifact && step === 2
         ? [
-          { name: "write", arguments: { i: "Writing requested scoped artifact", path: turn.artifact, content: "Scoped artifact\n" } },
-          { name: "todo", arguments: { i: "Completing scoped work", op: "done", task: work } },
+          { name: "write", arguments: { path: turn.artifact, content: "Scoped artifact\n" } },
+          { name: "todo", arguments: { op: "done", task: work } },
         ] : [];
     const delta = tools.length
       ? { role: "assistant", tool_calls: tools.map((tool, index) => ({ index, id: `call-${turns.length}-${step}-${index}`, type: "function", function: { name: tool.name, arguments: JSON.stringify(tool.arguments) } })) }
@@ -48,13 +48,13 @@ const server = Bun.serve({
   },
 });
 const root = mkdtempSync(join(tmpdir(), "omp-prewalk-host-"));
-async function run(inputs: Array<{ prompt: string; artifact?: string }>, options: { enabled?: boolean; auto?: "off" | "on"; seed?: "runtime" | "operator-clear"; skill?: "super-plan" | "ulw-plan" } = {}): Promise<Turn[]> {
+async function run(inputs: Array<{ prompt: string; artifact?: string }>, options: { enabled?: boolean; auto?: "off" | "on"; seed?: "runtime" | "operator-clear"; skill?: "super-plan" } = {}): Promise<Turn[]> {
   const start = turns.length;
   const cwd = mkdtempSync(join(root, "workspace-"));
   const home = join(cwd, "home");
   mkdirSync(home);
   const config = join(cwd, "config.yml");
-  const settings = `compaction:\n  enabled: false\nprewalk:\n  enabled: ${options.enabled ?? true}\n  model: ${provider}/${targetModel}\n  auto: ${options.auto ?? "off"}\n` +
+  const settings = `compaction:\n  enabled: false\nprewalk:\n  enabled: ${options.enabled ?? true}\n  into: ${provider}/${targetModel}\n  auto: ${options.auto ?? "off"}\n` +
     (options.skill ? `skills:\n  customDirectories: [${JSON.stringify(resolve("skills"))}]\n` : "");
   writeFileSync(config, settings);
   const child = Bun.spawn([
@@ -83,6 +83,9 @@ async function run(inputs: Array<{ prompt: string; artifact?: string }>, options
         if (!line.startsWith("{")) continue;
         const event: unknown = JSON.parse(line);
         if (typeof event !== "object" || event === null || !("type" in event)) continue;
+        if (event.type === "tool_execution_end" && "isError" in event && event.isError === true) {
+          signal.reject(new Error(`Prewalk probe tool failed for "${turn?.prompt}": ${JSON.stringify(event)}`));
+        }
         if (event.type === "extension_error" || event.type === "response" && "success" in event && event.success === false) signal.reject(new Error(JSON.stringify(event)));
         if (event.type === "message_end" && "message" in event && typeof event.message === "object" && event.message !== null && "stopReason" in event.message && event.message.stopReason === "error") signal.reject(new Error(JSON.stringify(event.message)));
         if (expected === "ready" && event.type === "response" && "id" in event && event.id === "ready") signal.resolve();
@@ -157,13 +160,11 @@ try {
   const steering = implementation.calls.map(call => messages(call, ["user"])).join("\n");
   assert(steering.includes("Prewalk checkpoint:"));
   assert(!steering.includes("STOP: In NEXT reply") && !steering.includes("5–9 items"), "native prewalk must not reinstate forced planning");
-  for (const skill of ["super-plan", "ulw-plan"] as const) {
-    const [nativePlan] = await run([{ prompt: `/skill:${skill} fix login`, artifact: "doc/plans/native.md" }], { skill });
-    assert(nativePlan);
-    assert(nativePlan.observations.some(observation => observation.prompt.trimStart().startsWith(`[IMPORTANT: User invoked the "${skill}" skill;`)),
-      `OMP must expand /skill:${skill}; observed ${JSON.stringify(nativePlan.observations.map(observation => observation.prompt.slice(0, 160)))}`);
-    restricted(nativePlan, 3);
-  }
+  const [nativePlan] = await run([{ prompt: "/skill:super-plan fix login", artifact: "doc/plans/native.md" }], { skill: "super-plan" });
+  assert(nativePlan);
+  assert(nativePlan.observations.some(observation => observation.prompt.trimStart().startsWith('[IMPORTANT: User invoked the "super-plan" skill;')),
+    `OMP must expand /skill:super-plan; observed ${JSON.stringify(nativePlan.observations.map(observation => observation.prompt.slice(0, 160)))}`);
+  restricted(nativePlan, 3);
   const [automatic] = await run([{ prompt: "Just explain why login fails." }], { enabled: false, auto: "on" });
   assert(automatic);
   restricted(automatic, 1);
@@ -192,7 +193,7 @@ try {
   }
   for (const prompt of [
     "Refactor the parser.", "/refactor the parser",
-    "/super-graph Fix the login failure.", "/mass-ulw Fix the login failure.",
+    "/super-graph Fix the login failure.",
     "Implement the fix without changes to the public API.",
     "Fix login. Do not modify unrelated files.",
   ]) {
@@ -205,7 +206,7 @@ try {
     assert.equal(execution.observations[0]?.enabled, true);
     assert(execution.calls.some(call => call.model === targetModel), `implementation must restore prewalk: ${prompt}`);
   }
-  for (const prompt of ["/super-run Do not modify any files yet.", "/ulw-execute Do not modify any files yet.", "/refactor Do not implement for now."]) {
+  for (const prompt of ["/super-run Do not modify any files yet.", "/refactor Do not implement for now."]) {
     const [waiting, continuation, execution] = await run([
       { prompt }, { prompt: "continue" }, { prompt: "Fix the implementation now.", artifact: "after-wait.txt" },
     ]);

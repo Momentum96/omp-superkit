@@ -426,20 +426,6 @@ function offeredTools(request: unknown): string[] {
   }).sort();
 }
 
-function assertReaderlessAlias(request: unknown, canonical: string, args: string, baseline: string[]) {
-  assert(request && typeof request === "object" && "messages" in request && Array.isArray(request.messages));
-  assert.deepEqual(offeredTools(request), baseline, "invoking a legacy skill must not grant tools");
-  const directory = join(packageRoot, "skills", canonical);
-  const canonBody = readFileSync(join(directory, "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
-  const user = request.messages.filter(message => message.role === "user").map(message =>
-    typeof message.content === "string" ? message.content : message.content.filter((block: { type: string }) => block.type === "text").map((block: { text: string }) => block.text).join("\n")
-  ).join("\n");
-  assert(user.includes(canonBody), `${canonical} body must arrive in the user message without a reader`);
-  assert(user.includes(`[Skill directory: ${directory}]`), `${canonical} must resolve relative scripts and docs from the canonical directory`);
-  assert(user.includes(`User: ${args}`), "preserve the original skill arguments");
-  assert(!JSON.stringify(request).includes("<omp-ulw-policy>"), "a native skill alias must not arm the SUPER session");
-}
-
 const stackMarker = "<omp-superstack-policy>";
 const nativeStackDirectory = `[Skill directory: ${join(packageRoot, "skills", "superstack")}]`;
 const stackBody = readFileSync(join(packageRoot, "skills", "superstack", "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
@@ -785,7 +771,36 @@ async function checkExistingSuper(): Promise<void> {
     assert(typeof request === "object" && request !== null && "model" in request);
     assert.equal(request.model, model, "prompt routing must not change the requested model");
   }
-  const [catalog] = await run(["inspect installed skill metadata"], [], undefined, undefined, "gpt-6.1-sol", true);
+  const workflows = [
+    ["super-plan", "ultrathink-notice"], ["super-loop", "orchestrate-notice"],
+    ["super-run", "orchestrate-notice"], ["super-research", "workflow-notice"], ["super-graph", "workflow-notice"],
+  ] as const;
+  const superSkills = ["super", ...workflows.map(([name]) => name)];
+  const [catalog] = await runRpc([
+    { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
+      const commands: unknown[] = data.commands;
+      const sources = new Map<string, unknown>();
+      const names = new Set<string>();
+      for (const entry of commands) {
+        assert(typeof entry === "object" && entry !== null && "name" in entry && typeof entry.name === "string" && "source" in entry);
+        sources.set(entry.name, entry.source);
+        names.add(entry.name);
+        if ("aliases" in entry && Array.isArray(entry.aliases)) {
+          for (const alias of entry.aliases) if (typeof alias === "string") names.add(alias);
+        }
+      }
+      for (const name of superSkills) {
+        assert.equal(sources.get(name), "extension", `discoverable SUPER command: /${name}`);
+        assert.equal(sources.get(`skill:${name}`), "skill", `discoverable native SUPER skill: /skill:${name}`);
+      }
+      for (const name of ["ulw", "ultrawork", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw"]) {
+        assert(!names.has(name), `retired command must not be discoverable: /${name}`);
+        assert(!names.has(`skill:${name}`), `retired skill must not be discoverable: /skill:${name}`);
+      }
+    } },
+    "inspect installed skill metadata",
+  ], { loadSkills: true });
   for (const entry of readdirSync(join(packageRoot, "skills"), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     assert(new RegExp(`^\\s*- ${entry.name}(?: \\(|:)`, "m").test(catalog), `package skill must be advertised: ${entry.name}`);
@@ -799,52 +814,53 @@ async function checkExistingSuper(): Promise<void> {
     assert(!prompt.includes("<omp-ulw-policy>"));
   }
   for (const name of ["review-work", "hyperplan"]) {
-    const body = readFileSync(join(packageRoot, "skills", name, "SKILL.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-    for (const args of ["", "ulw verify this local probe", "ulw-plan plan this local probe"]) {
-      // Exercise the expanded input delivered by native /skill invocation, not the literal CLI command.
-      const expanded = `[IMPORTANT: User invoked the "${name}" skill; follow its instructions. Full skill below.]\n\n${body}\n\n---\n\n[Skill directory: ${join(packageRoot, "skills", name)}]\nResolve relative paths in this skill (e.g. \`scripts/foo.js\`, \`templates/config.yaml\`) against this absolute directory; read referenced assets and templates; run scripts with the terminal tool when skill instructions call for it.${args ? `\nUser: ${args}` : ""}`;
+    for (const args of ["", "super verify this local probe", "super-plan plan this local probe"]) {
       const offset = requests.length;
-      const prompts = await run([expanded, "continue"]);
+      const messageOffset = messageTypes.length;
+      const prompts = await runRpc([`/skill:${name}${args ? ` ${args}` : ""}`, "continue"],
+        { flags: ["--skills", name], loadSkills: "without-reader" });
       assert.equal(prompts.length, 2);
+      assert.equal(messageTypes.slice(messageOffset).filter(type => type === "skill-prompt").length, 1,
+        `${name} must use native skill dispatch`);
       for (const prompt of prompts) assert.equal(prompt.includes("<omp-ulw-policy>"), args !== "", `native skill body must not activate SUPER: ${name}`);
-      assert.equal(JSON.stringify(requests[offset]).includes("<omp-ulw-plan-pointer>"), args.startsWith("ulw-plan"), `only explicit arguments select planning: ${name}`);
+      assert.equal(JSON.stringify(requests[offset]).includes("<omp-super-plan-pointer>"), args.startsWith("super-plan"), `only explicit arguments select planning: ${name}`);
       assert(!JSON.stringify(requests[offset]).includes(`<omp-${name}-pointer>`), "already-expanded native skill must not receive a duplicate pointer");
     }
   }
-  const aliasArgs = "Explain the local example.";
-  await run([aliasArgs], ["--skills", "ultrawork"], undefined, undefined, "gpt-6.1-sol", "without-reader");
+
+  const nativeArgs = "Explain the local example.";
+  await runRpc([nativeArgs], { flags: ["--skills", "super"], loadSkills: "without-reader" });
   // OMP may add native schemas to an empty allowlist. Compare to the real
-  // baseline and require that no reader or bridge could expand links.
+  // baseline; no reader or bridge should be needed for native skill expansion.
   const baseline = offeredTools(requests.at(-1));
   assert(!baseline.some(name => ["read", "bash", "eval"].includes(name)));
-  for (const [legacy, canonical] of [
-    ["ultrawork", "super"], ["ulw-plan", "super-plan"], ["ulw-loop", "super-loop"],
-    ["ulw-execute", "super-run"], ["ulw-research", "super-research"], ["mass-ulw", "super-graph"],
-  ]) {
+  for (const skill of superSkills) {
     const offset = requests.length;
     const customOffset = messageTypes.length;
-    const prompts = await run([`/skill:${legacy} ${aliasArgs}`, "Continue explaining.", { type: "goal", op: "get", status: null }],
-      ["--skills", legacy], undefined, undefined, "gpt-6.1-sol", "without-reader");
-    assert(messageTypes.slice(customOffset).includes("skill-prompt"), `${legacy} must use the native skill dispatch`);
-    assertReaderlessAlias(requests[offset], canonical, aliasArgs, baseline);
-    assert(prompts.every(prompt => !prompt.includes("<omp-ulw-policy>")), `${legacy} must not persist arming`);
+    const prompts = await runRpc([`/skill:${skill} ${nativeArgs}`, "Continue explaining.", { type: "goal", op: "get", status: null }],
+      { flags: ["--skills", skill], loadSkills: "without-reader" });
+    assert.equal(messageTypes.slice(customOffset).filter(type => type === "skill-prompt").length, 1,
+      `${skill} must use native skill dispatch exactly once`);
+    const request = requests[offset];
+    assert.deepEqual(offeredTools(request), baseline, `native skill must not grant tools: ${skill}`);
+    const directory = join(packageRoot, "skills", skill);
+    const body = readFileSync(join(directory, "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+    const user = textByRole(request, "user").join("\n");
+    const header = `[IMPORTANT: User invoked the "${skill}" skill; follow its instructions. Full skill below.]`;
+    const directoryMarker = `[Skill directory: ${directory}]`;
+    const start = user.indexOf(header);
+    const end = user.indexOf(directoryMarker);
+    assert(start >= 0 && end > start, `${skill} must deliver the native skill envelope`);
+    // OMP normalizes blank lines and table-cell padding in native skill messages.
+    const lines = (text: string) => text.split(/\r?\n/).map(line => line.trimEnd())
+      .map(line => line.startsWith("|") ? line.replace(/[ \t]*\|[ \t]*/g, "|") : line).filter(Boolean);
+    const delivered = user.slice(start + header.length, end).trimEnd().replace(/\n---$/, "");
+    assert.deepEqual(lines(delivered), lines(body), `${skill} body must arrive in the user message without a reader`);
+    assert.equal(user.split(directoryMarker).length - 1, 1, `${skill} must resolve its shipped directory once`);
+    assert(user.includes(`User: ${nativeArgs}`), `${skill} must preserve its original arguments`);
+    assert(!textByRole(request).join("\n").includes(`<omp-${skill}-pointer>`), `native skill must not receive a duplicate pointer: ${skill}`);
+    assert(prompts.every(prompt => !prompt.includes("<omp-ulw-policy>")), `${skill} must not arm SUPER by itself`);
   }
-  const cliOffset = requests.length;
-  const cliCwd = mkdtempSync(join(root, "cli-workspace-"));
-  servingModel = defaultProbeModel;
-  const initial = Bun.spawn([
-    "omp", "--mode", "json", "--no-extensions", "-e", packageRoot, "-e", providerExtension,
-    "--model", `omo-super-probe/${servingModel}`, "--cwd", cliCwd, "--config", config, "--no-prewalk",
-    "--tools", "", "--skills", "ulw-plan", "--no-rules", "--no-title", "--no-session", "--no-lsp", `/skill:ulw-plan ${aliasArgs}`,
-  ], {
-    cwd: cliCwd, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 30000,
-    env: hostEnv,
-  });
-  const [exit, stdout, stderr] = await Promise.all([initial.exited, new Response(initial.stdout).text(), new Response(initial.stderr).text()]);
-  assert.equal(exit, 0, stderr);
-  assert(stdout.includes("SUPER-PROBE"), stderr);
-  assert.equal(requests.length, cliOffset + 1, "initial CLI alias must issue one model request");
-  assertReaderlessAlias(requests[cliOffset], "super-plan", aliasArgs, baseline);
 
   const armed = await run(["/super verify this local probe", "continue"]);
   assert.equal(armed.length, 2);
@@ -853,52 +869,47 @@ async function checkExistingSuper(): Promise<void> {
     assert.equal(prompt.split("<omp-ulw-policy>").length - 1, 1, "policy must not duplicate on follow-up");
     assert.equal(prompt.split("<omp-model-preset>").length - 1, 1, "model preset must coexist with SUPER");
   }
-  const quoted = await run(["Explain the quoted token `ulw`."]);
-  assert.equal(quoted.length, 1);
-  assert(!quoted[0].includes("<omp-ulw-policy>"));
-  for (const text of ["Explain ulw", "Explain /ulw", "What does /ulw-plan do?", "What does ultrawork mean?", "Explain ulw-plan", "Please use ulw loop for this task", "Please use /ulw loop for this task", "Do not use tmux, but ulw verify this local probe", "Read doc/ulw/notes.md", "Do not use ulw; fix this normally", "> ulw plan the old task", "[REPORT] worker mentioned ulw-loop", "see https://example.com/search?q=ulw"]) {
+  for (const text of [
+    "Explain the quoted token `super`.", "Explain super", "Explain /super", "What does /super-plan do?", "Explain super-plan",
+    "Please use super-loop for this task", "Please use /super-loop for this task",
+    "Do not use tmux, but super verify this local probe", "Read doc/super/notes.md", "Do not use super; fix this normally",
+    "> super-plan the old task", "[REPORT] worker mentioned super-loop", "see https://example.com/search?q=super",
+  ]) {
     const [prompt] = await run([text]);
     assert(!prompt.includes("<omp-ulw-policy>"), `reference must not arm: ${text}`);
     assert(!JSON.stringify(requests.at(-1)).includes("-pointer>"), `reference must not inject a skill pointer: ${text}`);
   }
-  const [mass] = await run(["/mass-ulw verify this local probe"]);
-  assert(!mass.includes("<omp-ulw-policy>"));
-  assert(JSON.stringify(requests.at(-1)).includes("<omp-mass-ulw-pointer>"));
-  await run(['/super-graph plan the migration of `<skill name="super-graph">`']);
-  assert(JSON.stringify(requests.at(-1)).includes("<omp-mass-ulw-pointer>"), "a quoted tag must not suppress a real graph invocation");
-  const [contrast] = await run(["/ulw Do not use tmux, but verify this local probe"]);
+  const [graph] = await run(['/super-graph plan the migration of `<skill name="super-graph">`']);
+  assert(!graph.includes("<omp-ulw-policy>"), "graph must not arm SUPER");
+  assert(JSON.stringify(requests.at(-1)).includes("<omp-super-graph-pointer>"), "a quoted tag must not suppress a real graph invocation");
+  const [contrast] = await run(["/super Do not use tmux, but verify this local probe"]);
   assert(contrast.includes("<omp-ulw-policy>"));
-  const disabled = await run(["ulw verify this probe"], ["--omo-ultrawork-disabled"]);
+  const disabled = await run(["super verify this probe"], ["--omo-ultrawork-disabled"]);
   assert.equal(disabled.length, 1);
   assert(!disabled[0].includes("<omp-ulw-policy>"));
-  for (const [canonical, legacy, notice] of [
-    ["super-plan", "ulw-plan", "ultrathink-notice"], ["super-loop", "ulw-loop", "orchestrate-notice"],
-    ["super-run", "ulw-execute", "orchestrate-notice"], ["super-research", "ulw-research", "workflow-notice"], ["super-graph", "mass-ulw", "workflow-notice"],
-  ]) {
-    for (const command of [canonical, legacy]) {
-      const noticeOffset = messageTypes.length;
-      const specialised = await run([`/${command} exercise this local probe`], [], undefined, undefined, "gpt-6-astra", false, ["task", "eval"]);
-      assert.equal(specialised.length, 1);
-      assert.equal(specialised[0].includes("<omp-ulw-policy>"), canonical !== "super-graph");
-      const request = JSON.stringify(requests.at(-1));
-      assert(request.includes(`<omp-${legacy}-pointer>`), `${command} must retain its workflow marker`);
-      assert(request.includes(join(packageRoot, "skills", canonical, "SKILL.md")), `${command} must route to the canonical workflow`);
-      assert.deepEqual(messageTypes.slice(noticeOffset).filter(type => nativeNotices.includes(type)), [notice], `${command} must activate its native execution mode exactly once`);
-    }
+  for (const [command, notice] of workflows) {
+    const noticeOffset = messageTypes.length;
+    const specialised = await run([`/${command} exercise this local probe`], [], undefined, undefined, "gpt-6-astra", false, ["task", "eval"]);
+    assert.equal(specialised.length, 1);
+    assert.equal(specialised[0].includes("<omp-ulw-policy>"), command !== "super-graph");
+    const request = JSON.stringify(requests.at(-1));
+    assert(request.includes(`<omp-${command}-pointer>`), `${command} must use its canonical workflow marker`);
+    assert(request.includes(join(packageRoot, "skills", command, "SKILL.md")), `${command} must route to the canonical workflow`);
+    assert.deepEqual(messageTypes.slice(noticeOffset).filter(type => nativeNotices.includes(type)), [notice], `${command} must activate its native execution mode exactly once`);
   }
   for (const [input, expected] of [
     ["super-plan exercise bare command", ["ultrathink-notice"]],
     ["super-run workflowz exercise override", ["workflow-notice"]],
     ["Explain `/super-plan`", []],
-    ["ulw plan exercise alias", ["ultrathink-notice"]],
-    ["mass ulw research exercise combined alias", ["workflow-notice"]],
-    ["/ulw-execute workflowz exercise override", ["workflow-notice"]],
-    ["/ulw-execute use workflowz.", ["workflow-notice"]],
-    ["/ulw-execute read workflowz.ts", ["orchestrate-notice"]],
-    ["/ulw-plan jevify exercise override", ["jevify-notice"]],
-    ["/ulw-research workflowz exercise explicit default", ["workflow-notice"]],
-    ["/ulw-plan", ["ultrathink-notice"]],
-    ["Explain `ulw-plan`", []],
+    ["super-research exercise bare command", ["workflow-notice"]],
+    ["super-graph exercise bare command", ["workflow-notice"]],
+    ["/super-run workflowz exercise override", ["workflow-notice"]],
+    ["/super-run use workflowz.", ["workflow-notice"]],
+    ["/super-run read workflowz.ts", ["orchestrate-notice"]],
+    ["/super-plan jevify exercise override", ["jevify-notice"]],
+    ["/super-research workflowz exercise explicit default", ["workflow-notice"]],
+    ["/super-plan", ["ultrathink-notice"]],
+    ["Explain `super-plan`", []],
   ] as const) {
     const noticeOffset = messageTypes.length;
     await run([input], [], undefined, undefined, "gpt-6-astra", false, ["task", "eval"]);

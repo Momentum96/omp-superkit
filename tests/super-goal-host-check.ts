@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 type RecordValue = Record<string, any>;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const objective = 'super preserve the full objective: 한글, "quoted path", and the final criterion END-OF-GOAL';
-const followup = "ulw keep the original goal and check FOLLOWUP-DO-NOT-REPLACE";
+const followup = "super keep the original goal and check FOLLOWUP-DO-NOT-REPLACE";
 const firstChunk = "SUPER-GOAL-INITIAL-STREAM";
 const events = new EventEmitter();
 const deadline = new AbortController();
@@ -169,7 +169,7 @@ try {
   await persisted;
   assert(JSON.stringify(next.body).includes("END-OF-GOAL"), "goal objective must reach the next real provider turn");
 
-  phase = "preserving native goal across later /ulw input";
+  phase = "preserving native goal across later /super input";
   const admitted = expectEvent("input", event => event.source === "interactive" && event.text === `/${followup}`);
   const followed = expectEvent("provider", event => JSON.stringify(event.body).includes("FOLLOWUP-DO-NOT-REPLACE"));
   const savedFollowup = expectEvent("journal", event => event.rows.some((row: RecordValue) => row.type === "message" && row.message?.role === "user" && JSON.stringify(row.message.content).includes("FOLLOWUP-DO-NOT-REPLACE")));
@@ -252,7 +252,7 @@ try {
   assert(afterControls.some(row => row.mode === "goal_paused"));
   assert.equal(afterControls.at(-1)?.data.goal.status, "active");
   assert.equal(requestCount, ordinaryRequest.number, "the native bridge changes mode, not prompt delivery");
-  console.log(JSON.stringify({ status: "PASS", requests: requestCount, goalId: creation.goal.id, objective, nativeGoalEvents: goals.length, persistedGoalRecords: afterControls.length, scenarios: ["PTY /super during active stream", "persisted mode_change goal", "legacy /ulw preserves goal", "PTY /super-plan activates native ultrathink", "busy stop refusal; idle stop and explicit resume preserve the owned goal"] }));
+  console.log(JSON.stringify({ status: "PASS", requests: requestCount, goalId: creation.goal.id, objective, nativeGoalEvents: goals.length, persistedGoalRecords: afterControls.length, scenarios: ["PTY /super during active stream", "persisted mode_change goal", "later /super preserves goal", "PTY /super-plan activates native ultrathink", "busy stop refusal; idle stop and explicit resume preserve the owned goal"] }));
 } catch (error) {
   console.error(`TUI goal probe failed at ${phase}\n${terminalOutput}`);
   throw error;

@@ -4,9 +4,9 @@ SUPER workflow skills define specialised deliverables, durable artifact formats 
 
 ## Activation and ownership
 
-Use `/super` or one of the `/super-*` commands below. Use the matching SUPER skill ID for new direct `/skill:` invocations; legacy commands and skill IDs remain aliases. Only an explicit request selects a specialised workflow; reading or discussing one does not. A pointer locates its installed skill, not an additional execution mode.
+Use `/super` or one of the `/super-*` commands below. For a direct `/skill:` invocation, use the matching SUPER skill ID. Only an explicit request selects a specialised workflow; reading or discussing one does not. A pointer locates its installed skill, not an additional execution mode.
 
-For leading specialised invocations in interactive/RPC `prompt` input and registered slash-command handlers, the extension inserts a native trigger before user arguments: `/super-plan` -> `ultrathink`, `/super-run` and `/super-loop` -> `orchestrate`, `/super-research` and `/super-graph` -> `workflowz`. Existing keyword aliases use the same mapping. A user-supplied native word suppresses this default, even when quoted or negated; OMP decides whether that word activates. The extension does not copy native notice text or bypass disabled keyword settings, missing tools, child isolation, or `--omo-ulw-workflows-disabled`. Plain SUPER and ordinary follow-ups add no trigger; `jevify` is never automatically selected.
+For leading specialised invocations in interactive/RPC `prompt` input and registered slash-command handlers, the extension inserts a native trigger before user arguments: `/super-plan` -> `ultrathink`, `/super-run` and `/super-loop` -> `orchestrate`, `/super-research` and `/super-graph` -> `workflowz`. A user-supplied native word suppresses this default, even when quoted or negated; OMP decides whether that word activates. The extension does not copy native notice text or bypass disabled keyword settings, missing tools, child isolation, or `--omo-ulw-workflows-disabled`. Plain SUPER and ordinary follow-ups add no trigger; `jevify` is never automatically selected.
 
 OMP 18.16's separate RPC `steer` and `follow_up` requests bypass native keyword processing. Clients needing queued native activation use RPC `prompt` with `streamingBehavior: "steer"` or `"followUp"`. The input hook does not expose the request kind; it must not resubmit inputs and silently change queue semantics or attachments. Initial CLI bare text and direct `/skill:` invocations also need explicit native words rather than assuming this extension's command bridge ran.
 
@@ -68,6 +68,8 @@ Load linked references only when their artifact or state contract is needed. Too
 ### Waiting for native results
 
 Continue independent work while jobs run. When only results from work you started or a blocking reply remain, follow the current session's native `wait` description. In OMP 19 TUI, end the turn when the host says results or messages resume it. This leaves the work pending; it does not complete the workflow. In other sessions use `wait` as advertised.
+
+Starting in [OMP 19.3.0](https://github.com/can1357/oh-my-pi/releases/tag/v19.3.0), `omp -p` and `omp --mode json` keep the process alive by default for background jobs started by the run and resume the session with their results. The first answer is not a process-exit signal. For single-shot automation, set `async.printWake: false` and do not pass `--wait-async`, which forces result delivery.
 
 A `wait` call is not a per-child wait or a wave barrier. It may return with no new terminal result, multiple events, or due to steering. Reconcile delivered results by their actual job or agent IDs and remove only terminal entries from the pending set. A message, preview, or running snapshot is not completion. Process delivered results before waiting again; never poll or sleep for them.
 

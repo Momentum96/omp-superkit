@@ -9,7 +9,7 @@
  * model profiles own working methods; native tools, permissions and modes remain authoritative.
  * Changelog: active profiles own duplicated todo-turn and eval sh completion rules;
  * pinned native tool mechanics and unsupported-model guidance remain intact.
- * Invoke /super <task> or the specialised /super-* commands. Legacy ULW commands still work.
+ * Invoke /super <task> or the specialised /super-* commands.
  * Additional commands: /web-browser, /computer-use, /ultimate-browsing, /coding-agent-sessions,
  * /debugging, /review-work, /eval-integrity, /visual-qa, /visualize,
  * /frontend, /data-scientist, /remove-ai-slops, /hyperplan, /memory-advisor,
@@ -18,7 +18,7 @@
  * All models share one compact SUPER policy; provider hooks refresh stale
  * policy blocks without changing model-specific working profiles.
  * The prompts/super*.md templates support native discovery.
- * SUPER or legacy ULW keywords arm the session; existing flags can disable arming/pointers/continuation.
+ * SUPER invocations arm the session; existing flags can disable arming/pointers/continuation.
  * Native OMP transports and approval rules replace legacy transport APIs.
  * User/custom prompts, project rules, skills and worker assignments are preserved.
  * Unrecognized templates are left unchanged with a warning. Unsupported models
