@@ -1,7 +1,7 @@
 # Critical Rules
 
 - **Execution host:** Before working in a workspace, confirm whether commands will run inside the dots VM or on the connected computer. Check the active connection or host identity; the operating system or a file path alone cannot distinguish the two. Recheck when switching targets.
-- **Connected computer:** Regardless of its operating system, use that computer’s native CLI tools for command-line work, Computer Use for native desktop apps, and Browser Use for web pages.
+- **Connected computer:** Regardless of its operating system, prefer Web GPT Agents MCP for command-line work and Web GPT Agents Desktop MCP for native desktop apps and web pages. If the preferred MCP lacks the needed capability or is unavailable, use the connected computer’s native CLI, Computer Use, or Browser Use as appropriate, subject to host permissions and tool restrictions.
 - **Model and effort:** Use only GPT-6.2 Astra with reasoning effort of `xhigh` or higher for every model run, including delegated tasks. If no supported effort level meets that minimum, or the model is unavailable, report the limitation rather than lowering the effort or switching models.
 
 # Coding Philosophy
