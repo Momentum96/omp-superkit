@@ -10,12 +10,7 @@ export interface PresetModel {
 }
 export interface PresetOptions { surface: "terminal" | "app"; toolNames: string[]; subagent?: boolean }
 
-export function isGeminiModel({ id, name, identity }: Partial<PresetModel>): boolean {
-  return [id, name, identity?.logicalId, identity?.class].some(value => value?.toLowerCase().includes("gemini"));
-}
-
 export function renderPreset(model: PresetModel, options: PresetOptions): { name: string; prompt: string } | undefined {
-  if (isGeminiModel(model)) return undefined;
   const name = resolvePresetName(model);
   if (!name) return undefined;
   // Claude profiles assemble for the live OMP role and tools at their source.

@@ -123,7 +123,7 @@ test("unsupported models preserve native policy and tools at turn start and afte
       expect(message.content.split(embed.trimStart())).toHaveLength(2);
       expect(message.content.match(/<\/?omp-model-preset>/g)).toEqual(["<omp-model-preset>", "</omp-model-preset>"]);
       expect(message.content).toContain("<omp-code-mode>");
-      if (id === "unknown-model" || id.startsWith("gemini-")) {
+      if (id === "unknown-model") {
         expect(message.content.slice(message.content.indexOf("\n§ Tool Policy\n"))).toBe(nativeRegion);
         expect(result.tools).toEqual(nativeTools);
       } else {
@@ -254,7 +254,7 @@ test("child profiles follow their model while preserving role, assignment, tools
   for (const id of ["claude-haiku-5.5", "gpt-6.1-terra-fast", "gemini-4", "google/gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "deepseek-v4.1-flash", "unknown-model", "gpt-6-astra"]) {
     ctx.model.id = id;
     ctx.model.name = id;
-    const expected = id.includes("gemini") || id === "unknown-model"
+    const expected = id === "unknown-model"
       ? "Original host role"
       : renderPreset(ctx.model, { surface: "app", toolNames: ["read"], subagent: true })?.prompt;
     expect(expected).toBeDefined();

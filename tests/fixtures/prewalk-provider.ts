@@ -2,7 +2,7 @@ import installPreset from "../../index";
 
 export const provider = "omp-prewalk-probe";
 export const sourceModel = "gpt-6.1-sol";
-export const targetModel = "claude-haiku-5.5";
+export const targetModel = "gemini-4-carbon";
 export interface Observation {
   prompt: string;
   enabled: unknown;

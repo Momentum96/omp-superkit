@@ -63,7 +63,9 @@ omp -e ./omp-superkit
 
 受支持的模型提示词会适配到 OMP，并分别应用于主会话和受支持的子会话。专业角色、项目指令、权限与完成协议保持不变。自定义模板和不受支持的模型保留原生行为。明确的调查或仅规划请求会暂时抑制 prewalk；转入实现时，只恢复本扩展拥有的 override。
 
-Gemini 保留原生角色。请求提供 Eval 时，即使同一工具可直接调用，Superkit 也引导模型优先通过 Eval 执行普通桥接调用，包括单次调用。没有 Eval 的请求保留原有路径。自定义角色与恢复的子任务保留原有指令。Superkit 不隐藏工具声明，也不复制参数定义。
+只要显示名称、模型 ID 或逻辑模型 ID 的模型名称部分包含 `gemini`（不区分大小写），就使用共享的 [`gemini-4-argon` 预设](prompts/models/gemini.js)。仅提供商或网关名称包含该词不会选中预设。此预设将 Senpi 的 Argon 提示词和 OMO 的 Gemini 工作流指引适配到 Superkit，不改变实际请求的模型。
+
+请求提供 Eval 时，Superkit 优先引导模型通过 Eval 执行普通桥接调用，包括单次调用，即使同一工具也可直接调用。没有 Eval 的请求保留原有路径。Google 格式的请求以当次请求实际提供的工具为准。基于 ACP 的 Antigravity CLI 自行管理工具传输，Superkit 只在会话提示词中添加有条件的 Eval 指引，不改写其工具声明。Superkit 不隐藏工具、不复制参数定义，也不授予权限。
 
 - 默认使用 JavaScript。需要 Python 库、API、已有内核状态，或 JS 不可用时，使用 Python。通过 `await tool["name"](args)` 调用工具，通过 `tool.bash` 查询挂载命令的帮助。
 - 通过 `tool.task` 启动异步子任务。阻塞式子任务直接调用 `task`，以保留用量统计。Prewalk 模型切换、审批、等待、会话控制和附件交付沿用原生路径。挂载的 `propose`、`resolve`、`reject` 通过外层 `bash` 调用，不在 Eval 内执行。

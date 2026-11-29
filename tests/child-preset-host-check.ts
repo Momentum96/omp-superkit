@@ -200,7 +200,8 @@ try {
     const injected = after[0]!;
     assert.equal(injected.session, original.session);
     assert.deepEqual(injected.tools, original.tools, `${role}: injection must not change active tools`);
-    assert.deepEqual(injected.blocks.slice(1), original.blocks.slice(1), `${role}: every trailing system block must remain byte-identical`);
+    assert.match(injected.blocks[1] ?? "", /^# User-ordered TODOs\n/, `${role}: host scope policy must follow the model role`);
+    assert.deepEqual(injected.blocks.slice(2), original.blocks.slice(1), `${role}: every original trailing system block must remain byte-identical`);
     assert(original.blocks.length > 1, `${role}: exercise the real multi-block host prompt`);
     assert(injected.prompt.includes(assignment(role)), `${role}: assignment must reach native child hook`);
     const profile = renderPreset(role === "task" ? { id: "gpt-6.1-sol" } : injected.model, { surface: "app", toolNames: injected.tools, subagent: true });

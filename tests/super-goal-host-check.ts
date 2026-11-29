@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 type RecordValue = Record<string, any>;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const model = "gemini-4-argon";
 const objective = 'super superstack orchestrate preserve the full objective: 한글, "quoted path", and the final criterion END-OF-GOAL';
 const followup = "super keep the original goal and check FOLLOWUP-DO-NOT-REPLACE";
 const firstChunk = "SUPER-GOAL-INITIAL-STREAM";
@@ -130,7 +131,7 @@ try {
   });
   child = Bun.spawn([
     "omp", "--no-extensions", "-e", join(repo, "index.ts"), "-e", join(repo, "tests/fixtures/super-goal-provider.ts"),
-    "--model", "omo-super-probe/gpt-6.1-sol", "--cwd", cwd, "--session-dir", sessions,
+    "--model", `omo-super-probe/${model}`, "--cwd", cwd, "--session-dir", sessions,
     // Register only the native goal tool so the editor can activate it on entering goal mode.
     "--config", config, "--tools", "goal", "--no-skills", "--no-rules", "--no-title", "--no-lsp", "--no-prewalk",
     "Keep this local model stream open for the terminal input regression.",
@@ -141,7 +142,7 @@ try {
       HOME: home, USERPROFILE: home, PI_CONFIG_DIR: configDirName, PI_CODING_AGENT_DIR: agentDir, TERM: "xterm-256color",
       OMO_SUPER_PROBE_BASE_URL: `http://127.0.0.1:${server.port}/v1`,
       OMO_SUPER_GOAL_EVENTS_URL: `http://127.0.0.1:${server.port}/events`,
-      OMO_SUPER_PROBE_PROVIDER: "", OMO_SUPER_PROBE_MODEL: "gpt-6.1-sol", OMO_SUPER_PROBE_CONTINUATION: "",
+      OMO_SUPER_PROBE_PROVIDER: "", OMO_SUPER_PROBE_MODEL: model, OMO_SUPER_PROBE_CONTINUATION: "",
     },
     onExit(_child, code, signal, error) { if (!stopping) fail(error ?? new Error(`TUI exited early: ${code}/${signal}`)); },
   });

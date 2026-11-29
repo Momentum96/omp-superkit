@@ -26,6 +26,13 @@ const CLAUDE_PRESET_VERSIONS = new Set([
   "opus-5-5", "opus-5", "opus-4-8", "opus-4-7", "opus-4-6", "opus-4-5",
   "sonnet-5-5", "haiku-5-5",
 ]);
+export const GEMINI_ARGON_PRESET = "gemini-4-argon";
+const GEMINI_NAME = /gemini/i;
+
+function hasGeminiModelId(id) {
+  // A gateway namespace by itself is not a model name.
+  return id !== undefined && GEMINI_NAME.test(id.slice(id.lastIndexOf("/") + 1));
+}
 
 function claudePresetName(identity) {
   if (!identity) return;
@@ -96,6 +103,9 @@ function resolveModelAlias(model, claudeCorroboration) {
 
 export function resolvePresetName(model) {
   const { class: lineage, logicalId } = model.identity ?? {};
+  if (hasGeminiModelId(model.id) || hasGeminiModelId(logicalId) || (model.name !== undefined && GEMINI_NAME.test(model.name))) {
+    return GEMINI_ARGON_PRESET;
+  }
   const alias = logicalId ?? model.name;
   const allowsClaudeMetadata = lineage === undefined || lineage === "unknown" || lineage === "anthropic";
   const direct = resolveModelAlias({ id: model.id, provider: model.provider }, allowsClaudeMetadata ? alias : undefined);
@@ -108,9 +118,8 @@ export function resolvePresetName(model) {
   }
   if (direct !== undefined) return direct ?? undefined;
 
-  if (alias === undefined) return;
-  let preset = resolveModelAlias({ id: alias });
-  if (preset === undefined && logicalId === undefined) {
+  let preset = alias === undefined ? undefined : resolveModelAlias({ id: alias });
+  if (preset === undefined && alias !== undefined && logicalId === undefined) {
     // An OpenAI catalog label can append the concrete model to the deployed
     // alias, e.g. "Chat Latest (GPT-5.5 Instant)" for "openai/chat-latest".
     const label = /^(.+?)\s+\(([^()]+)\)$/.exec(alias.trim());
@@ -121,6 +130,7 @@ export function resolvePresetName(model) {
     }
   }
 
+  if (preset === undefined && lineage === "gemini" && logicalId === undefined) return GEMINI_ARGON_PRESET;
   if (!preset) return;
   if (preset.startsWith("claude-") && !allowsClaudeMetadata) return;
   if (lineage !== undefined && lineage !== "unknown") {

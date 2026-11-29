@@ -255,25 +255,12 @@ describe("local model presets", () => {
     }
   });
 
-  test("Gemini models do not receive a preset on any surface", () => {
-    const familyModels = [
-      ...[
-        "gemini-2.5-pro", "gemini-3.5-flash", "gemini-4-carbon", "gemini-4-argon",
-        "google/gemini-4-hydrogen", "gemini-4-neon", "google:gemini-5-preview",
-        "google@gemini-4-hydrogen", "google.gemini_4_carbon", "google-gemini4-hydrogen",
-        "gemini-gateway/claude-opus-5.5", "google/notgemini-4", "geminix",
-      ].map(id => ({ id })),
-      { id: "gemini-4-carbon", provider: "google-antigravity" },
-      { id: "opaque", name: "PreviewGeMiNiPro", provider: "azure" },
-      { id: "opaque", name: "Opaque", identity: { class: "gemini" } },
-      { id: "opaque", identity: { logicalId: "gemini-3.1-pro" } },
-    ];
+  test("Gemini selects its preset on main and specialist surfaces, not from a provider label alone", () => {
     for (const surface of ["terminal", "app"] as const) {
       for (const subagent of [false, true]) {
         const options = { surface, toolNames, subagent };
-        for (const model of familyModels) {
-          expect(renderPreset(model, options)).toBeUndefined();
-        }
+        expect(renderPreset({ id: "deployment-42", name: "PreviewGeMiNiPro" }, options)?.name).toBe("gemini-4-argon");
+        expect(renderPreset({ id: "gemini-gateway/claude-opus-5.5" }, options)?.name).toBe("claude-opus-5-5");
       }
     }
   });

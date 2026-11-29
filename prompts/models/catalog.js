@@ -16,6 +16,7 @@ import { buildDeepseekV41FlashPrompt } from "./deepseek-v4-1-flash.js";
 import { buildDeepseekV4FlashPrompt } from "./deepseek-v4-flash.js";
 import { buildDeepseekV4Flash0731Prompt } from "./deepseek-v4-flash-0731.js";
 import { buildDeepseekV4ProPrompt } from "./deepseek-v4-pro.js";
+import { buildGeminiPrompt } from "./gemini.js";
 import { buildGlm52Prompt } from "./glm-5-2.js";
 import { buildGlm53Prompt } from "./glm-5-3.js";
 import { buildGpt5Prompt } from "./gpt-5.js";
@@ -33,7 +34,7 @@ import { buildKimiK27Prompt } from "./kimi-k2-7.js";
 import { buildKimiK28Prompt } from "./kimi-k2-8.js";
 import { buildKimiK3Prompt } from "./kimi-k3.js";
 import { buildKimiK31Prompt } from "./kimi-k3-1.js";
-import { presetSharedSections, resolvePresetName } from "./model-routing.js";
+import { GEMINI_ARGON_PRESET, presetSharedSections, resolvePresetName } from "./model-routing.js";
 
 const builders = new Map([
   ["claude-fable-5", buildClaudeFable5Prompt],
@@ -51,6 +52,7 @@ const builders = new Map([
   ["deepseek-v4-flash-0731", buildDeepseekV4Flash0731Prompt],
   ["deepseek-v4-1-flash", buildDeepseekV41FlashPrompt],
   ["deepseek-v4-pro", buildDeepseekV4ProPrompt],
+  [GEMINI_ARGON_PRESET, buildGeminiPrompt],
   ["glm-5.2", buildGlm52Prompt],
   ["glm-5.3", buildGlm53Prompt],
   ["grok-4.5", buildGrok45Prompt],
@@ -72,7 +74,7 @@ const builders = new Map([
 
 export const presetNames = [...builders.keys(), "gpt-6.2"];
 
-export { resolvePresetName };
+export { GEMINI_ARGON_PRESET, resolvePresetName };
 
 export function buildPreset(name, options) {
   const build = builders.get(name);

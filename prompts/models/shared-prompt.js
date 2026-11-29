@@ -275,10 +275,14 @@ export function buildDynamicSystemPrompt(options) {
   const surface = subagent ? "app" : options.surface ?? "terminal";
   const sharedSections = options.sharedSections ?? "diet";
   const context = { tools, toolSection: "", surface, appName: APP_NAME, sharedSections, subagent };
+  const mainSections = subagent ? undefined : options.mainSections;
   const sections = options.corePrompt ? [options.corePrompt(context)] : [
-    buildIdentitySection(APP_NAME, sharedSections), "", buildIntentGate(context), "",
-    buildWorkingTaskSection(context), "", buildVerificationSection(context), "",
-    buildPoliciesSection(context), "", buildHandoffSection(context), "", buildStyleSection(context),
+    options.identity ?? buildIdentitySection(APP_NAME, sharedSections), "",
+    buildIntentGate({ ...context, routingLineRule: options.routingLineRule }), "",
+    mainSections?.workingTask ?? buildWorkingTaskSection(context), "",
+    mainSections?.verification ?? buildVerificationSection(context), "",
+    buildPoliciesSection({ ...context, errorRule: options.errorRule }), "",
+    buildHandoffSection(context), "", mainSections?.style ?? buildStyleSection(context),
   ];
   const tuning = options.tuningSection?.trim();
   if (tuning)

@@ -453,7 +453,7 @@ function localTurn(message: string): ControlProbe {
 
 async function checkStackTransport(): Promise<void> {
   const flags = ["--offline", "--skills", "superstack"];
-  const options = { flags: [...flags, "--omo-ultrawork-disabled"], loadSkills: "without-reader" } as const;
+  const options = { flags: [...flags, "--omo-ultrawork-disabled"], loadSkills: "without-reader", model: "gemini-4-argon" } as const;
   const nativeArgs = "SUPERSTACK-NATIVE-ARGUMENT";
   const nativeBody = (body: unknown) => {
     const delivered = textByRole(body, "user").join("\n");
@@ -889,7 +889,7 @@ async function checkExistingSuper(): Promise<void> {
   assert(!disabled[0].includes("<omp-ulw-policy>"));
   for (const [command, notice] of workflows) {
     const noticeOffset = messageTypes.length;
-    const specialised = await run([`/${command} exercise this local probe`], [], undefined, undefined, "gpt-6-astra", false, ["task", "eval"]);
+    const specialised = await runRpc([`/${command} exercise this local probe`], { model: "gemini-4-argon", tools: ["task", "eval"] });
     assert.equal(specialised.length, 1);
     assert.equal(specialised[0].includes("<omp-ulw-policy>"), command !== "super-graph");
     const request = JSON.stringify(requests.at(-1));

@@ -107,6 +107,26 @@ test.each([
 
 type ModelReference = Parameters<typeof resolvePresetName>[0];
 
+test.each([
+  [{ id: "google/gemini-4-argon" }, "gemini-4-argon"],
+  [{ id: "gemini-4-carbon-preview" }, "gemini-4-argon"],
+  [{ id: "vertex/google.gemini-4-hydrogen-xhigh" }, "gemini-4-argon"],
+  [{ id: "google-gemini4-hydrogen" }, "gemini-4-argon"],
+  [{ id: "gemini-2.5-pro" }, "gemini-4-argon"],
+  [{ id: "gemini-flash-latest" }, "gemini-4-argon"],
+  [{ id: "tenant/localGeMiNiPreview" }, "gemini-4-argon"],
+  [{ id: "geminix" }, "gemini-4-argon"],
+  [{ id: "deployment-42", name: "PreviewGeMiNiPro", identity: { logicalId: "opaque" } }, "gemini-4-argon"],
+  [{ id: "deployment-42", identity: { logicalId: "vendor/previewGeminiPro" } }, "gemini-4-argon"],
+  [{ id: "deployment-42", name: "Opaque", identity: { class: "gemini" } }, "gemini-4-argon"],
+  [{ id: "deployment-42", identity: { class: "meta" }, name: "Gemini 4 Carbon" }, "gemini-4-argon"],
+  [{ id: "anthropic/claude-opus-4.8", name: "Gemini 4 Carbon" }, "gemini-4-argon"],
+  [{ id: "gemini-gateway/claude-opus-5.5" }, "claude-opus-5-5"],
+  [{ id: "gemma-4", provider: "gemini-gateway" }, undefined],
+] satisfies readonly (readonly [ModelReference, string | undefined])[])("selects shared Argon from model names, not the provider or gateway alone: %j", (model, preset) => {
+  expect(resolvePresetName(model)).toBe(preset);
+});
+
 test.each(["Low", "Medium", "High", "XHigh", "Max"])("routes an opaque deployment labeled SWE-2.1 Ultrafast %s", effort => {
   expect(resolvePresetName({ id: "deployment-42", name: `SWE-2.1 Ultrafast ${effort}` })).toBe("kimi-k3");
 });

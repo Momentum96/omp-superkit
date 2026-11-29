@@ -1,9 +1,12 @@
 import installPreset from "../../index";
 
 export const provider = "omp-code-mode-probe";
-export const geminiModel = "localGeMiNiPreview";
-// Representative model families, including Gemini with its native role, on one transport.
-export const models = ["gpt-6.1-sol", "claude-haiku-5.5", "kimi-k3", geminiModel, "grok-4.5"];
+export const googleProvider = "omp-code-mode-google-probe";
+export const geminiModel = "gemini-3.5-flash";
+export const geminiAlias = "localGeMiNiPreview";
+// Representative model families on the same OpenAI-compatible transport.
+export const models = ["gpt-6.1-sol", "claude-haiku-5.5", "kimi-k3", geminiAlias, "grok-4.5"];
+export const localApiKey = "local-test-only";
 export const directProbeNames = ["defined", "undefine", "result_attach"] as const;
 export const bridgeProbe = {
   name: "code-mode-probe",
@@ -25,19 +28,26 @@ export interface WireTool {
   type: string;
   function: { name: string; description?: string; parameters: Record<string, unknown> };
 }
+export interface GoogleTool {
+  readonly functionDeclarations: readonly {
+    readonly name: string;
+    readonly description?: string;
+    readonly parametersJsonSchema: Record<string, unknown>;
+  }[];
+}
 export interface Observation {
   stage: "agent" | "provider";
   phase: "before" | "after";
   model: string;
   activeTools: string[];
   tools?: WireTool[];
+  googleTools?: GoogleTool[];
   blocks?: string[];
 }
-interface Context { model?: { provider: string; id: string } }
+interface Context { model?: { provider?: string; id: string } }
 interface FixtureApi {
   registerProvider(name: string, config: unknown): void;
   registerTool(config: unknown): void;
-  getActiveTools(): string[];
   on(event: "before_agent_start", handler: (event: { systemPrompt: string[] }, ctx: Context) => Promise<void>): void;
   on(event: "before_provider_request", handler: (event: { payload: unknown }, ctx: Context) => Promise<void>): void;
 }
@@ -54,15 +64,22 @@ export default function codeModeFixture(api: Parameters<typeof installPreset>[0]
   api.registerTool(bridgeProbe);
   api.registerTool(mountedProbe);
   for (const name of directProbeNames) api.registerTool({ ...bridgeProbe, name });
-  api.registerProvider(provider, {
-    baseUrl: `${base}/v1`, apiKey: "local-test-only", api: "openai-completions",
-    models: models.map(id => ({
+  function modelDefinitions(ids: readonly string[]) {
+    return ids.map(id => ({
       id, name: id, reasoning: false, input: ["text"], contextWindow: 131072, maxTokens: 1024,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    })),
+    }));
+  }
+  api.registerProvider(provider, {
+    baseUrl: `${base}/v1`, apiKey: localApiKey, api: "openai-completions",
+    models: modelDefinitions(models),
+  });
+  api.registerProvider(googleProvider, {
+    baseUrl: `${base}/v1beta`, apiKey: localApiKey, api: "google-generative-ai",
+    models: modelDefinitions([geminiModel]),
   });
   async function observe(stage: Observation["stage"], phase: Observation["phase"], ctx: Context, details: Partial<Observation>): Promise<void> {
-    if (ctx.model?.provider !== provider) throw new Error("Code-mode probe selected a nonlocal model");
+    if (ctx.model?.provider !== provider && ctx.model?.provider !== googleProvider) throw new Error("Code-mode probe selected a nonlocal model");
     const observation: Observation = {
       stage, phase, model: ctx.model.id, activeTools: [...api.getActiveTools()], ...details,
     };
@@ -70,10 +87,17 @@ export default function codeModeFixture(api: Parameters<typeof installPreset>[0]
     if (!response.ok) throw new Error(`Code-mode observer failed: ${response.status}`);
   }
   function registerObservers(phase: Observation["phase"]): void {
-    api.on("before_agent_start", async (event, ctx) => {
+    const observer: FixtureApi = api;
+    observer.on("before_agent_start", async (event, ctx) => {
       await observe("agent", phase, ctx, { blocks: [...event.systemPrompt] });
     });
-    api.on("before_provider_request", async (event, ctx) => {
+    observer.on("before_provider_request", async (event, ctx) => {
+      if (ctx.model?.provider === googleProvider) {
+        const payload = event.payload as { config?: { tools?: GoogleTool[] } };
+        if (!Array.isArray(payload.config?.tools)) throw new Error("Code-mode probe requires native Google function declarations");
+        await observe("provider", phase, ctx, { googleTools: payload.config.tools });
+        return;
+      }
       const payload = event.payload as { tools?: WireTool[] };
       if (!Array.isArray(payload.tools)) throw new Error("Code-mode probe requires native chat-completions tools");
       await observe("provider", phase, ctx, { tools: payload.tools });

@@ -1,22 +1,25 @@
-// Run with: bun tests/code-mode-host-check.ts (requires the installed omp binary).
+// Run with: bun tests/code-mode-host-check.ts [--gemini-only | --js-only | --py-only] (requires installed omp).
 import { strict as assert } from "node:assert";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rewriteToolGuidancePayload } from "../payload";
 import { renderPreset } from "../presets";
-import { bridgeProbe, directProbeNames, geminiModel, models, mountedProbe, provider, type Observation, type WireTool } from "./fixtures/code-mode-provider";
+import { superDirective } from "../super";
+import { checkGoogleReadResult, googleStream, readGoogleRequest, type GooglePayload } from "./fixtures/code-mode-google";
+import { bridgeProbe, directProbeNames, geminiAlias, geminiModel, googleProvider, models, mountedProbe, provider, type Observation, type WireTool } from "./fixtures/code-mode-provider";
 
 interface Message { role: string; content?: unknown; tool_call_id?: string }
 interface Payload { model: string; messages: Message[]; tools?: WireTool[] }
 interface Turn {
   name: string;
   model: string;
+  provider: string;
   language: "py" | "js";
   evalCall: string;
-  calls: Payload[];
+  calls: (Payload | GooglePayload)[];
   observations: Observation[];
   finalSent: boolean;
   finalObserved: boolean;
@@ -24,13 +27,21 @@ interface Turn {
 const sentinel = "NATIVE_CODE_MODE_READ_47A9";
 const present = "native-code-mode-present.txt";
 const missing = "native-code-mode-missing-47a9.txt";
+const googlePresent = "native-google-present.txt";
+const googleSentinel = randomUUID();
 const onlyKernel = process.argv.includes("--js-only") ? "js" : process.argv.includes("--py-only") ? "py" : undefined;
+const onlyGemini = process.argv.includes("--gemini-only");
+const googleScenario = { name: "google-native", model: geminiModel, provider: googleProvider, language: "js" } as const;
 const scenarios = onlyKernel ? [
-  { name: `${onlyKernel}-only`, model: models[0]!, language: onlyKernel } as const,
+  { name: `${onlyKernel}-only`, model: models[0]!, provider, language: onlyKernel } as const,
+] : onlyGemini ? [
+  { name: "gemini-openai-compatible", model: geminiAlias, provider, language: "js" } as const,
+  googleScenario,
 ] : [
-  ...models.map((model, index) => ({ name: `model-${index}`, model, language: "js" as const })),
-  { name: "model-0-switch-back", model: models[0]!, language: "js" as const },
-  { name: "model-0-python-library", model: models[0]!, language: "py" as const },
+  ...models.map((model, index) => ({ name: `model-${index}`, model, provider, language: "js" as const })),
+  { name: "model-0-switch-back", model: models[0]!, provider, language: "js" as const },
+  { name: "model-0-python-library", model: models[0]!, provider, language: "py" as const },
+  googleScenario,
 ];
 const turns: Turn[] = [];
 let turn: Turn | undefined;
@@ -88,6 +99,22 @@ const server = Bun.serve({
         assert.equal(observation.model, turn.model);
         turn.observations.push(observation);
         return new Response("ok");
+      }
+      if (turn.provider === googleProvider) {
+        const body = await readGoogleRequest(request);
+        turn.calls.push(body);
+        if (turn.calls.length === 1) {
+          assert(body.tools.some(group => group.functionDeclarations.some(tool => tool.name === "eval")),
+            "native Google must declare Eval before dispatch");
+          return googleStream({ functionCall: { name: "eval", args: {
+            language: "js", title: "Reading native Google fixture",
+            code: `const result = await tool.read({ path: ${JSON.stringify(googlePresent)} });\nprint(typeof result === "string" ? result : result.text);`,
+          } } });
+        }
+        assert.equal(turn.calls.length, 2, "Google must complete one Eval round trip");
+        checkGoogleReadResult(body, googleSentinel);
+        turn.finalSent = true;
+        return googleStream({ text: `CODE_MODE_COMPLETE:${turn.name}` });
       }
       assert.equal(url.pathname, "/v1/chat/completions", "unexpected provider endpoint");
       const body = await request.json() as Payload;
@@ -160,8 +187,9 @@ const server = Bun.serve({
           ]).join("\n"),
         } });
       }
+      const { evalCall } = turn;
       if (turn.calls.length === 2) {
-        const result = body.messages.find(message => message.role === "tool" && message.tool_call_id === turn.evalCall);
+        const result = body.messages.find(message => message.role === "tool" && message.tool_call_id === evalCall);
         assert(result, "native eval result must return to the actual provider");
         const text = JSON.stringify(result.content);
         assert(text.includes(createHash("sha256").update(turn.evalCall).digest("hex")), `${turn.language}: native kernel hashing API must execute`);
@@ -177,7 +205,7 @@ const server = Bun.serve({
         assert(/rejected|hasError|isError/.test(text), "native eval must expose the failed read, not silently succeed");
       } else {
         const name = directProbeNames[turn.calls.length - 3]!;
-        const result = body.messages.find(message => message.role === "tool" && message.tool_call_id === `${name}_${turn.evalCall}`);
+        const result = body.messages.find(message => message.role === "tool" && message.tool_call_id === `${name}_${evalCall}`);
         assert(result, `${name}: direct tool result must return to the provider`);
         assert(JSON.stringify(result.content).includes(`${name}:${turn.evalCall}`), `${name}: must invoke the registered tool, not the eval helper`);
       }
@@ -218,6 +246,7 @@ try {
   mkdirSync(home);
   mkdirSync(cwd);
   writeFileSync(join(cwd, present), `${sentinel}\n`);
+  writeFileSync(join(cwd, googlePresent), `${googleSentinel}\n`);
   const config = join(root, "config.yml");
   writeFileSync(config, [
     ...(onlyKernel ? ["eval:", `  js: ${onlyKernel === "js"}`, `  py: ${onlyKernel === "py"}`] : []),
@@ -229,10 +258,12 @@ try {
   ].join("\n"));
   // Only PATH/locale/temp are inherited: no credentials, user plugins, memory,
   // custom model configuration, rules or project files enter this host.
+  const first = scenarios[0];
+  assert(first, "at least one provider scenario is required");
   child = Bun.spawn([
     "omp", "--mode", "rpc", "--no-ui", "--no-extensions",
     "-e", fileURLToPath(new URL("./fixtures/code-mode-provider.ts", import.meta.url)),
-    "--model", `${provider}/${models[0]}`, "--cwd", cwd, "--config", config,
+    "--model", `${first.provider}/${first.model}`, "--cwd", cwd, "--config", config,
     // --tools promotes explicitly selected discoverable tools to direct schemas.
     // Use native default activation to exercise the real mounted command.
     "--no-skills", "--no-rules", "--no-title", "--no-session", "--no-lsp", "--no-prewalk",
@@ -282,17 +313,24 @@ try {
   await rpc({ type: "get_state", id: "ready" });
   await rpc({ type: "set_auto_compaction", id: "compaction-off", enabled: false });
   for (const [index, scenario] of scenarios.entries()) {
-    if (turn && turn.model !== scenario.model) await rpc({ type: "set_model", id: `model-${index}`, provider, modelId: scenario.model });
+    if (turn && (turn.model !== scenario.model || turn.provider !== scenario.provider)) {
+      await rpc({ type: "set_model", id: `model-${index}`, provider: scenario.provider, modelId: scenario.model });
+    }
     turn = {
-      name: scenario.name, model: scenario.model, language: scenario.language, evalCall: `native_eval_read_47a9_${index}`,
+      ...scenario, evalCall: `native_eval_read_47a9_${index}`,
       calls: [], observations: [], finalSent: false, finalObserved: false,
     };
     turns.push(turn);
     ended = Promise.withResolvers<void>();
-    send({ type: "prompt", id: `prompt-${index}`, message: `Code-mode deterministic host contract: ${scenario.name}.` });
+    const request = `Code-mode deterministic host contract: ${scenario.name}.`;
+    send({ type: "prompt", id: `prompt-${index}`, message: scenario.provider === googleProvider ? `/super-run ${request}` : request });
     await Promise.race([ended.promise, failed.promise]);
-    assert.equal(readFileSync(join(cwd, `${turn.evalCall}.txt`), "utf8"), `NATIVE_PATCH:${turn.evalCall}\n`, "native patch must reach the scratch filesystem");
-    assert.equal(turn.calls.length, 2 + directProbeNames.length, `${scenario.name}: every code-mode model must complete eval and direct tool round trips`);
+    if (scenario.provider === googleProvider) {
+      assert.equal(turn.calls.length, 2, "native Google must complete the Eval exchange");
+    } else {
+      assert.equal(readFileSync(join(cwd, `${turn.evalCall}.txt`), "utf8"), `NATIVE_PATCH:${turn.evalCall}\n`, "native patch must reach the scratch filesystem");
+      assert.equal(turn.calls.length, 2 + directProbeNames.length, `${scenario.name}: every code-mode model must complete eval and direct tool round trips`);
+    }
   }
   let presetRegions = 0;
   const baseline = turns[0]!.observations.find(item => item.stage === "provider" && item.phase === "before")!;
@@ -318,12 +356,12 @@ try {
     const nativePrompt = native?.blocks?.[0];
     assert(native && nativePrompt, `${current.name}: must observe the original native role and runtime`);
     current.calls.forEach((body, index) => {
-      const original = current.observations.filter(item => item.stage === "provider" && item.phase === "before")[index]!.tools!;
-      const projected = current.observations.filter(item => item.stage === "provider" && item.phase === "after")[index]!.tools!;
+      const before = current.observations.filter(item => item.stage === "provider" && item.phase === "before")[index];
+      const after = current.observations.filter(item => item.stage === "provider" && item.phase === "after")[index];
+      assert(before && after, "both native tool observations must exist for every request");
       assert(body.tools, `${current.name}: provider must receive native tools`);
-      assert.deepEqual(body.tools, projected, `${current.name}: observed final schemas must reach the actual provider`);
-      assert.deepEqual(toolSchemas(body.tools), toolSchemas(original), `${current.name}: original wire roster, schemas and metadata must stay intact`);
-      const system = systemText(body);
+      const isChat = "messages" in body;
+      const system = isChat ? systemText(body) : body.systemInstruction.parts.map(part => part.text).join("\n");
       assert.equal(commandInventory(system), commandInventory(nativePrompt), `${current.name}: native command discovery must reach the provider unchanged`);
       const regions = [...system.matchAll(/<omp-model-preset>\n([\s\S]*?)\n<\/omp-model-preset>/g)];
       assert.equal(regions.length, 1, `${current.name}: actual request must contain exactly one marked role`);
@@ -333,20 +371,41 @@ try {
       const [region, instructions] = guidance[0] ?? [];
       assert(region && instructions && role.includes(region), `${current.name}: code-mode guidance belongs inside the marked role`);
       const baseRole = role.replace(region, "").trimEnd();
-      if (current.model === geminiModel) {
-        assert.deepEqual(body.tools, original, "Gemini must retain every native tool schema and description");
-        const nativeRole = nativePrompt.split(/\n[§⁂] Runtime\n/, 1)[0]?.split(/\n[§⁂] Role\n/).at(-1);
-        assert.equal(baseRole, nativeRole?.trimEnd(), "Gemini must receive the native role rather than a model preset");
-      } else {
-        presetRegions++;
-        const profile = renderPreset({ id: current.model, provider }, { surface: "app", toolNames: native.activeTools });
-        assert(profile, `${current.name}: the switched model must have a shipped profile`);
-        assert.equal(baseRole, profile.prompt.trimEnd(), `${current.name}: guidance must preserve the model-specific role`);
-        // The separate model-preset guidance pass may still adapt native descriptions.
+      const profile = renderPreset({ id: current.model, provider: current.provider }, { surface: "app", toolNames: native.activeTools });
+      assert(profile, `${current.name}: the switched model must have a shipped profile`);
+      if (current.model === geminiAlias || current.model === geminiModel) {
+        assert.equal(profile.name, "gemini-4-argon", "Gemini must select the shared Argon preset");
+      }
+      assert.equal(baseRole, profile.prompt.trimEnd(), `${current.name}: guidance must preserve the model-specific role`);
+      presetRegions++;
+      let evalSchema: Record<string, unknown> | undefined;
+      if (isChat) {
+        const original = before.tools;
+        assert(original, "OpenAI-compatible transport must expose native chat schemas before projection");
+        assert.deepEqual(body.tools, after.tools, `${current.name}: observed final schemas must reach the actual provider`);
+        assert.deepEqual(toolSchemas(body.tools), toolSchemas(original), `${current.name}: original wire roster, schemas and metadata must stay intact`);
+        // Only the model-preset guidance pass may adapt native descriptions.
         assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", role),
           `${current.name}: code mode must not add a catalog or otherwise rewrite native tool descriptions`);
+        evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
+      } else {
+        assert.equal([...system.matchAll(/<omp-ulw-policy>/g)].length, 1,
+          "explicit SUPER Run must deliver the shared policy exactly once in the Google systemInstruction");
+        assert(system.includes(`<omp-ulw-policy>\n<ultrawork-mode>${superDirective}</ultrawork-mode>\n</omp-ulw-policy>`),
+          "Google must receive the shipped SUPER policy");
+        const userText = body.contents.filter(message => message.role === "user").flatMap(message => message.parts.map(part => part.text)).join("\n");
+        assert.equal([...userText.matchAll(/<omp-super-run-pointer>[\s\S]+?<\/omp-super-run-pointer>/g)].length, 1,
+          "explicit SUPER Run must deliver one workflow pointer in the native Google conversation");
+        const original = before.googleTools;
+        assert(original, "Google transport must expose native declarations before projection");
+        assert.deepEqual(body.tools, after.googleTools, "projected Google declarations must reach the actual provider");
+        const originalDeclarations = original.flatMap(group => group.functionDeclarations);
+        const wireDeclarations = body.tools.flatMap(group => group.functionDeclarations);
+        assert.deepEqual(wireDeclarations.map(({ description: _, ...definition }) => definition),
+          originalDeclarations.map(({ description: _, ...definition }) => definition), "Google declaration schemas must stay intact");
+        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", role));
+        evalSchema = wireDeclarations.find(tool => tool.name === "eval")?.parametersJsonSchema;
       }
-      const evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
       const properties = evalSchema?.properties;
       assert(properties && typeof properties === "object" && "language" in properties, "host must supply the native eval language schema");
       const languageSchema = JSON.stringify(properties.language);
@@ -369,21 +428,21 @@ try {
   console.log(JSON.stringify({
     status: "PASS", requests,
     scenarios: turns.map(item => ({
-      name: item.name, model: item.model,
+      name: item.name, provider: item.provider, model: item.model,
       mode: item.language === "js" ? "guided JS" : (onlyKernel ? "Python fallback" : "Python library"),
       requests: item.calls.length,
     })),
     assertions: ["full index installation", "unchanged native activation before/after hooks for every model",
-      "Gemini retains its native role and original tools and runs native read through Eval",
+      ...(onlyKernel ? [] : ["Gemini receives its model preset and retains native tool schemas on both transports",
+        "native Google generateContent SSE carries the SUPER Run policy and pointer and round-trips Eval output in a functionResponse"]),
       "unchanged native wire roster and schemas for every request", "no code-mode catalog in role guidance or eval description",
       "kernel-aware guidance for tool calls including task; JS calls use a Bun-specific API",
-      "real eval tool.read sentinel and missing-file diagnostic per code-mode model",
-      "real eval tool.edit applies native apply_patch input and reads back the created file",
+      "OpenAI-compatible scenarios round-trip the native read sentinel, missing-file error and applied patch",
       "bracket lookup invokes the directly advertised hyphenated tool",
       "native command inventory and real help discover the off-wire mounted tool; eval calls it alongside native read",
       "defined, undefine and result_attach invoke registered tools directly, never eval-local helpers",
       "native task and write stay available directly", "native todo completion readback",
-      "model switches preserve the corresponding native or model-specific role"],
+      "model switches preserve the corresponding model-specific role"],
     promptIntegration: `${presetRegions} installed preset regions across ${requests} provider requests checked`,
     limitations: ["Scripted loopback responses verify transport, not model obedience"],
   }, null, 2));

@@ -33,7 +33,8 @@ import { PRESET_REGION, replaceHostBehavior } from "./host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./host-guidance";
 import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./payload";
 import type { CodexCompletion } from "./payload";
-import { isGeminiModel, renderPreset } from "./presets";
+import { renderPreset } from "./presets";
+import { GEMINI_ARGON_PRESET, resolvePresetName } from "./prompts/models/catalog.js";
 import { resolveSWEPreset } from "./prompts/models/model-matchers.js";
 import { requestModelId } from "./request-tools";
 import type { PresetModel, PresetOptions } from "./presets";
@@ -95,14 +96,21 @@ export default function ompSuper(pi: ExtensionApi): void {
       surface: ctx.agent.kind === "main" && ctx.mode === "tui" ? "terminal" : "app",
       subagent: ctx.agent.kind === "sub",
       // OMP also reuses this base for tool-free side turns that bypass the
-      // provider hook and to replay a severed Codex chain. Add capability-
-      // dependent instructions only on the wire.
+      // provider hook and to replay a severed Codex chain. Prefer capability-
+      // dependent instructions on the wire when the transport exposes it.
       toolNames: [],
     };
     const preset = ctx.model ? renderPreset(ctx.model, options) : undefined;
     // Only the base role is replaced. OMP appends the child's specialist role,
     // assignment and completion contract in later blocks, which remain intact.
-    const marked = markPreset(preset?.prompt ?? "", ctx.agent.kind === "sub", "");
+    // The ACP-based Antigravity CLI passes the session prompt and live tool
+    // roster to its own bridge; it does not invoke the provider-payload hook.
+    const acpGuidance = ctx.model?.api === "antigravity-acp" && preset?.name === GEMINI_ARGON_PRESET
+      ? codeModeGuidance(enabledTools()) : "";
+    const prompt = preset && acpGuidance
+      ? `${preset.prompt}\n\nUse the following guidance only when the current request exposes a callable Eval tool. Without Eval, use the advertised native routes.`
+      : preset?.prompt ?? "";
+    const marked = markPreset(prompt, ctx.agent.kind === "sub", acpGuidance);
     const result = replaceHostBehavior(event.systemPrompt, marked);
     if (!result) {
       if (!warned) {
@@ -112,7 +120,7 @@ export default function ompSuper(pi: ExtensionApi): void {
       return;
     }
     originalBehavior = result.originalBehavior;
-    if (preset && ctx.model) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
+    if (preset && ctx.model && !acpGuidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
     if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(result.originalBehavior, ctx.agent.kind === "sub", ""));
     originalHost = result.blocks[0];
     result.blocks[0] = projectHostGuidance(result.blocks[0], originalHost, preset !== undefined, originalBehavior);
@@ -147,10 +155,11 @@ export default function ompSuper(pi: ExtensionApi): void {
     const api = ctx.model.api;
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
     const available = requestToolView(chain?.toolView ?? payload, api, enabled);
-    // A concrete Devin SWE backend, even one without a preset, outranks the
-    // router's display name. Use the assignment only for the prompt.
+    // A concrete Gemini or Devin SWE backend can differ from its router's
+    // display model. Use the wire assignment only to select the prompt.
     const id = requestModelId(payload, ctx.model.api);
-    const model = id && (isGeminiModel({ id }) || (api === "devin-agent" && resolveSWEPreset(id) !== undefined))
+    const model = id && id !== ctx.model.id &&
+      (resolvePresetName({ id }) === GEMINI_ARGON_PRESET || (api === "devin-agent" && resolveSWEPreset(id) !== undefined))
       ? { provider: ctx.model.provider, id } : ctx.model;
     const guidance = codeModeGuidance(available);
     chain?.observe(guidance);

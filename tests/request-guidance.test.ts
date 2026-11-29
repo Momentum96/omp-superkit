@@ -1,24 +1,25 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import install from "../index";
+import { adaptResearchRouting } from "../host";
+import { renderPreset } from "../presets";
 
 const native = readFileSync(new URL("./fixtures/omp-system-prompt.md", import.meta.url), "utf8");
 const schema = { type: "object", properties: { language: { enum: ["js", "py"] } } };
 const defs = ["eval", "task", "bash"].map(name => ({ name, description: name, parameters: schema }));
 const tools = defs.map(tool => ({ name: `_${tool.name}`, input_schema: tool.parameters, description: tool.description }));
 const claude = { id: "claude-sonnet-5-5", api: "anthropic-messages" };
-const gemini = { id: "gemini-preview", api: "factory-droid-agent" };
 const codeMarker = "<omp-code-mode>";
 
-function session(base: string, subagent = false) {
+function session(base: string, { subagent = false, model = claude, active = defs.map(tool => tool.name) } = {}) {
   type Handler = (event: never, ctx: never) => unknown;
   const handlers = new Map<string, Handler[]>();
   install({
     setLabel() {}, getCommands: () => [], registerCommand() {}, registerFlag() {}, sendUserMessage() {}, appendEntry() {}, getFlag: () => false,
-    getActiveTools: () => defs.map(tool => tool.name), getAllTools: () => defs,
+    getActiveTools: () => active, getAllTools: () => defs,
     on: (key: string, handler: Handler) => { handlers.set(key, [...handlers.get(key) ?? [], handler]); },
   });
-  const ctx = { cwd: ".", mode: "rpc", model: claude, agent: { kind: subagent ? "sub" : "main" },
+  const ctx = { cwd: ".", mode: "rpc", model, agent: { kind: subagent ? "sub" : "main" },
     ui: { notify() {} }, sessionManager: { getSessionId: () => "request-test", getBranch: () => [] } };
   let blocks = [base];
   for (const hook of handlers.get("before_agent_start") ?? []) {
@@ -27,9 +28,9 @@ function session(base: string, subagent = false) {
   }
   return {
     blocks,
-    request(payload: unknown, model = claude): unknown {
+    request(payload: unknown, requestModel = model): unknown {
       for (const hook of handlers.get("before_provider_request") ?? []) {
-        payload = Reflect.apply(hook, undefined, [{ payload }, { ...ctx, model }]) ?? payload;
+        payload = Reflect.apply(hook, undefined, [{ payload }, { ...ctx, model: requestModel }]) ?? payload;
       }
       return payload;
     },
@@ -63,7 +64,7 @@ test("removing the direct task declaration on a retry leaves Eval worker guidanc
 });
 
 test.each([["custom", "custom role, keep verbatim"], ["revived", native]])("an unmarked %s role gets a separate request-local guidance block", (_kind, base) => {
-  const s = session(base, true);
+  const s = session(base, { subagent: true });
   // On revive OMP replays the start hook but sends the original base, not its return.
   const role = { type: "text", text: base };
   const assignment = { type: "text", text: "Read-only child assignment. Document <omp-model-preset>verbatim</omp-model-preset>." };
@@ -77,21 +78,66 @@ test.each([["custom", "custom role, keep verbatim"], ["revived", native]])("an u
   expect(s.request(result)).toEqual(result);
 });
 
-test("a wrapped Gemini fallback preserves the native role and only guides Eval when offered", () => {
+test.each([
+  ["google-generative-ai", "config"],
+  ["google-vertex", "config"],
+  ["google-gemini-cli", "request"],
+  ["antigravity-cli", "request"],
+  ["factory-droid-agent", "flat"],
+] as const)("a %s Gemini envelope selects the wire model and guides only a callable Eval", (api, layout) => {
   const s = session(native);
   const first = s.request({ system: s.blocks[0], messages: [], tools }) as { system: string };
   expect(first.system).toContain(codeMarker);
   const user = { role: "user", parts: [{ text: first.system }] };
-  const body = { systemInstruction: { parts: [{ text: first.system }] }, contents: [user] };
-  const retry = s.request(body, gemini);
-  expect(retry).toHaveProperty("contents", [user]);
-  expect(retry).toHaveProperty("systemInstruction.parts.0.text", expect.stringContaining("You are omp's trusted coding assistant."));
-  expect(retry).toHaveProperty("systemInstruction.parts.0.text", expect.not.stringContaining(codeMarker));
-  const toolGroups = [{ functionDeclarations: defs.map(({ name, parameters }) => ({ name, parameters })) }];
-  const withEval = s.request({ ...body, tools: toolGroups }, gemini);
-  expect(withEval).toHaveProperty("tools", toolGroups);
-  expect(withEval).toHaveProperty("systemInstruction.parts.0.text", expect.stringContaining(codeMarker));
-  expect(JSON.stringify(s.request({ system: s.blocks[0], messages: [], tools }))).toContain(codeMarker);
+  const model = "gateway/previewGeMiNiCarbon";
+  const systemInstruction = { parts: [{ text: first.system }] };
+  const taskDescription = "Read-only research MUST use `scout` only when files unknown.";
+  const declarations = defs.map(({ name, parameters }) => ({
+    name, parametersJsonSchema: parameters, description: name === "task" ? taskDescription : name,
+  }));
+  const request = { systemInstruction, contents: [user] };
+  const toolGroups = [{ functionDeclarations: declarations }];
+  const wrap = (config: { tools?: typeof toolGroups; toolConfig?: { functionCallingConfig: { mode: string } } } = {}) => {
+    const body = { systemInstruction, ...config };
+    if (layout === "config") return { model, contents: [user], config: body };
+    if (layout === "request") return { model, request: { ...request, ...config } };
+    return { model, ...request, ...config };
+  };
+  const path = layout === "flat" ? "" : `${layout}.`;
+  const role = (names: string[]) => {
+    const preset = renderPreset({ id: model }, { surface: "app", toolNames: names });
+    if (!preset) throw new Error("Expected the Gemini profile");
+    return expect.stringContaining(`<omp-model-preset>\n${preset.prompt}`);
+  };
+  const retry = s.request(wrap(), { ...claude, api });
+  const rolePath = `${path}systemInstruction.parts.0.text`;
+  expect(retry).toHaveProperty(rolePath, role([]));
+  expect(retry).toHaveProperty(rolePath, expect.not.stringContaining(codeMarker));
+  expect(retry).toHaveProperty(layout === "request" ? "request.contents" : "contents", [user]);
+  expect(retry).toHaveProperty("model", model);
+
+  const withEval = s.request(wrap({ tools: toolGroups }), { ...claude, api });
+  expect(withEval).toHaveProperty(rolePath, role(defs.map(tool => tool.name)));
+  expect(withEval).toHaveProperty(rolePath, expect.stringContaining(codeMarker));
+  expect(withEval).toHaveProperty(`${path}tools`, [{ functionDeclarations: declarations.map(tool =>
+    tool.name === "task" ? { ...tool, description: adaptResearchRouting(taskDescription) } : tool) }]);
+  const disabled = s.request(wrap({ tools: toolGroups, toolConfig: { functionCallingConfig: { mode: "NONE" } } }), { ...claude, api });
+  expect(disabled).toHaveProperty(rolePath, expect.not.stringContaining(codeMarker));
+});
+
+test("ACP Antigravity receives Gemini's turn-start Eval guidance only with an active Eval tool", () => {
+  const model = { id: "previewGeminiHydrogen", api: "antigravity-acp" };
+  const active = session(native, { model });
+  const restricted = session(native, { model, active: ["task"] });
+  const providerHookBacked = session(native, { model: { ...model, api: "google-generative-ai" } });
+  expect(active.blocks[0]).toContain(codeMarker);
+  expect(restricted.blocks[0]).not.toContain(codeMarker);
+  expect(providerHookBacked.blocks[0]).not.toContain(codeMarker);
+  expect(active.blocks.slice(1)).toEqual(restricted.blocks.slice(1));
+  // A fallback to the Google envelope still refreshes availability on the wire.
+  const payload = { model: model.id, request: { contents: [], systemInstruction: { parts: [{ text: active.blocks[0] }] } } };
+  expect(active.request(payload, { ...model, api: "google-gemini-cli" }))
+    .toHaveProperty("request.systemInstruction.parts.0.text", expect.not.stringContaining(codeMarker));
 });
 
 test("a provider prefix survives the role refresh in coalesced Responses instructions", () => {
@@ -110,7 +156,7 @@ test("a provider prefix survives the role refresh in coalesced Responses instruc
   expect(s.request(prefixed, model)).toEqual(prefixed);
 });
 
-test("Devin's Gemini backend gets code-mode guidance without replacing its native role or tool declarations", () => {
+test("Devin's assigned Gemini backend gets the Gemini profile without replacing native tool declarations", () => {
   const s = session(native);
   const router = { id: "adaptive", api: "devin-agent" };
   const input = {
@@ -119,10 +165,11 @@ test("Devin's Gemini backend gets code-mode guidance without replacing its nativ
     tools: defs.map(tool => ({ name: tool.name, jsonSchemaString: JSON.stringify(tool.parameters) })),
   };
   const retry = s.request(input, router) as typeof input;
+  const profile = renderPreset({ id: input.chatModelUid }, { surface: "app", toolNames: defs.map(tool => tool.name) });
+  expect(profile?.name).toBe("gemini-4-argon");
   expect(retry.prompt).toContain(codeMarker);
-  expect(retry.prompt).toContain("You are omp's trusted coding assistant.");
-  expect(retry.tools).toBe(input.tools);
-  expect(retry.chatMessagePrompts).toBe(input.chatMessagePrompts);
+  expect(retry.prompt).toContain(`<omp-model-preset>\n${profile?.prompt}`);
+  expect({ ...retry, prompt: input.prompt }).toEqual(input);
   expect(s.request({ ...input, chatModelUid: "MODEL_OPENAI_GPT" }, router)).toHaveProperty("prompt", expect.stringContaining(codeMarker));
 });
 

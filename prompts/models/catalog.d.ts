@@ -11,4 +11,5 @@ interface TemplateOptions {
 }
 export function resolvePresetName(model: ModelReference): string | undefined;
 export function buildPreset(name: string, options: TemplateOptions): { name: string; prompt: string } | undefined;
+export { GEMINI_ARGON_PRESET } from "./model-routing.js";
 export const presetNames: readonly string[];

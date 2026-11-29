@@ -103,10 +103,14 @@ type WireDefinition = PayloadObject & { readonly name: string };
 /** Read the concrete model selected by the transport, not an ID in user input. */
 export function requestModelId(payload: unknown, api: string): string | undefined {
 	const root = payloadObject(payload);
-	const layout = root && requestLayout(root, api);
+	if (!root) return undefined;
+	const layout = requestLayout(root, api);
 	if (!layout) return undefined;
 	const id = layout.kind === "devin" ? layout.body.chatModelUid : layout.body.model;
-	return typeof id === "string" && id.length > 0 ? id : undefined;
+	if (typeof id === "string" && id.length > 0) return id;
+	// Google SDK config and Cloud Code request envelopes carry declarations
+	// inside the nested body but select the model on the outer envelope.
+	return layout.kind === "google" && typeof root.model === "string" && root.model.length > 0 ? root.model : undefined;
 }
 type ToolVisitor = (definition: WireDefinition, namespace?: string) => WireDefinition;
 
