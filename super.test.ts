@@ -10,7 +10,7 @@ type Handler = (event: never, ctx: SuperContext) => unknown;
 interface Prepared { systemPrompt: string[]; message?: { content: string; display: boolean } }
 interface Continued { continue: boolean; additionalContext: string }
 class Host {
-  handlers = new Map<string, Handler>();
+  handlers = new Map<string, Handler[]>();
   flags = new Map<string, boolean>();
   entries: SuperSessionEntry[] = [];
   branch: SuperSessionEntry[] | undefined;
@@ -34,12 +34,16 @@ class Host {
       registerFlag: (name, options) => { this.flags.set(name, options.default); },
       getFlag: name => this.flags.get(name),
       appendEntry: (customType, data) => { this.entries.push({ type: "custom", customType, data }); },
-      on: (event, handler) => { this.handlers.set(event, handler as Handler); },
+      on: (event, handler) => { this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler as Handler]); },
     };
     registerSuper(api);
   }
   emit(event: string, payload: unknown = {}): unknown {
-    return this.handlers.get(event)?.(payload as never, this.context);
+    let result: unknown;
+    for (const handler of this.handlers.get(event) ?? []) {
+      result = handler(payload as never, this.context) ?? result;
+    }
+    return result;
   }
   async command(name: string, args = ""): Promise<void> {
     const handler = this.commands.get(name);
@@ -58,6 +62,63 @@ const expandedSkill = (name: string, args: string, directory = skillDirectory(na
   `[IMPORTANT: User invoked the "${name}" skill; follow its instructions. Full skill below.]\n\n${skillBody(name)}\n\n---\n\n[Skill directory: ${directory}]\nResolve relative paths in this skill against this directory.${args ? `\n\nUser: ${args}` : ""}`;
 
 describe("Native SUPER session behavior", () => {
+  function activeGoalHost() {
+    const host = new Host();
+    host.context.sessionModes = {
+      getState: () => ({ goal: { status: "active", objective: "Finish both parts" } }),
+      set: async () => ({ ok: false, code: "unexpected", message: "Recovery must not change the goal state." }),
+    };
+    return host;
+  }
+
+  const finalReply = { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "The goal is unfinished." }] };
+  const nativeAdmission = (timestamp: number) =>
+    ({ role: "custom", customType: "goal-continuation", attribution: "agent", display: false, timestamp });
+  const toolResult = (id: string, text: string) =>
+    ({ role: "toolResult", toolName: "read", toolCallId: id, isError: false, content: [{ type: "text", text }] });
+
+  function endTurn(host: Host, messages: readonly Record<string, unknown>[], recovering = false) {
+    const result = host.emit("session_stop", {
+      messages, stop_hook_active: recovering, signal: new AbortController().signal,
+    });
+    if (typeof result === "object" && result !== null && "continue" in result && result.continue === true &&
+      "additionalContext" in result && typeof result.additionalContext === "string") return result.additionalContext;
+  }
+
+  test("a tool-free native goal turn queues recovery without looping on a second tool-free reply", () => {
+    const host = activeGoalHost();
+    const oldResult = toolResult("old", "Earlier proof");
+    const ordinary = { role: "user", attribution: "user", timestamp: 1 };
+    host.emit("agent_start");
+    host.emit("message_start", { message: ordinary });
+    expect(endTurn(host, [ordinary, finalReply])).toBeUndefined();
+
+    const admission = nativeAdmission(2);
+    host.emit("agent_start");
+    host.emit("message_start", { message: admission });
+    const context = endTurn(host, [oldResult, admission, finalReply]);
+    expect(context).toBeDefined();
+    const recovery = { ...nativeAdmission(3), customType: "session-stop-continuation", content: context };
+    host.emit("agent_start");
+    host.emit("message_start", { message: recovery });
+    expect(endTurn(host, [admission, finalReply, recovery, finalReply], true)).toBeUndefined();
+  });
+
+  test("only the repeated native trace needs a recovery, not new tool results", () => {
+    const host = activeGoalHost();
+    const settle = (timestamp: number, finding: string) => {
+      const admission = nativeAdmission(timestamp);
+      const id = `call-${timestamp}`;
+      const lookup = { role: "assistant", content: [{ type: "toolCall", id, name: "read", arguments: { path: "handoff.md" } }] };
+      host.emit("agent_start");
+      host.emit("message_start", { message: admission });
+      return endTurn(host, [admission, lookup, toolResult(id, finding), finalReply]);
+    };
+    expect(settle(1, "Needs verification")).toBeUndefined();
+    expect(settle(2, "Verified")).toBeUndefined();
+    expect(settle(3, "Verified")).toBeDefined();
+  });
+
   test("activation and model changes retain the single shipped SUPER policy", () => {
     const body = readFileSync(new URL("./skills/super/SKILL.md", import.meta.url), "utf8").split("<ultrawork-mode>")[1].split("</ultrawork-mode>")[0];
     for (const id of ["gpt-6-astra", "claude-opus-5", undefined]) {

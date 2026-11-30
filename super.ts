@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { registerGoalContinuation } from "./goal-continuation";
 import { registerContinuationControls } from "./super-control";
 import { createSuperstack, superstackPrefix } from "./superstack";
 
@@ -41,6 +42,11 @@ interface InputEvent { text: string; source: "interactive" | "rpc" | "extension"
 interface InputEventResult { text?: string; handled?: boolean }
 interface SuperMessage { customType: string; content: string; display: false }
 type ContextMessage = Record<string, unknown>;
+export type SuperStopEvent = {
+  readonly signal: AbortSignal;
+  readonly messages: readonly Readonly<ContextMessage>[];
+  readonly stop_hook_active: boolean;
+};
 export interface SuperApi {
   registerCommand(name: string, options: { description: string; handler: (args: string, ctx: SuperContext) => Promise<void> }): void;
   getCommands(): readonly { readonly name: string; readonly source: string; readonly path?: string }[];
@@ -51,10 +57,12 @@ export interface SuperApi {
   on(event: "input", handler: (event: InputEvent, ctx: SuperContext) => InputEventResult | void | Promise<InputEventResult | void>): void;
   on(event: "tool_call", handler: (event: { toolName: string; input: Record<string, unknown> }, ctx: SuperContext) => Promise<{ block: true; reason: string } | undefined>): void;
   on(event: "goal_updated", handler: (event: SuperGoalEvent, ctx: SuperContext) => void): void;
+  on(event: "agent_start", handler: (event: unknown, ctx: SuperContext) => void): void;
+  on(event: "message_start", handler: (event: { readonly message: Readonly<ContextMessage> }, ctx: SuperContext) => void): void;
   on(event: "session_start" | "session_switch" | "session_branch" | "session_tree" | "session_compact", handler: (event: unknown, ctx: SuperContext) => void): void;
   on(event: "before_agent_start", handler: (event: { prompt: string; reason?: "prompt" | "revive"; systemPrompt: string[] }, ctx: SuperContext) => { systemPrompt: string[]; message?: SuperMessage } | undefined): void;
   on(event: "context", handler: (event: { messages: ContextMessage[] }, ctx: SuperContext) => { messages: ContextMessage[] } | undefined): void;
-  on(event: "session_stop", handler: (event: { signal: AbortSignal }, ctx: SuperContext) => { continue: true; additionalContext: string } | undefined): void;
+  on(event: "session_stop", handler: (event: SuperStopEvent, ctx: SuperContext) => { continue: true; additionalContext: string } | undefined): void;
 }
 
 // Keep persisted session keys, policy markers and shipped CLI flags stable.
@@ -177,6 +185,7 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
 }
 
 export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timestamp: unknown) => boolean): void {
+  const recoverGoal = registerGoalContinuation(pi);
   pi.registerFlag("omo-ultrawork-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
   pi.registerFlag("omo-ulw-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
   const stack = createSuperstack(pi, {
@@ -326,7 +335,10 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
   });
 
   pi.on("session_stop", (event, ctx) => {
-    if (event.signal.aborted || ctx.agent.kind !== "main" || !continuation.isEnabled() || continuation.isStopped(ctx) || consecutiveContinuations >= 8) return;
+    if (event.signal.aborted || ctx.agent.kind !== "main" || continuation.isStopped(ctx)) return;
+    const recovery = recoverGoal(event, ctx);
+    if (recovery) return { continue: true, additionalContext: recovery };
+    if (!continuation.isEnabled() || consecutiveContinuations >= 8) return;
     const work = continuation.read(ctx);
     // Native continuation stops on stale state, not an unbounded finish-claim loop.
     if (!work || work.fingerprint === continuationFingerprint) return;

@@ -25,6 +25,7 @@
     "superstack-keyword.ts",
     "super-continuation.ts",
     "super-control.ts",
+    "goal-continuation.ts",
     "goal-interruption.ts",
     "goal-evidence.ts",
     "prompts/",

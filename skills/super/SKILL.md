@@ -19,6 +19,8 @@ For plain SUPER, use the OMP-native goal already created by the interactive invo
 
 Keep a goal active through corrections, questions, partial failures and pending jobs. Finish independent work first only within the user's authorized execution scope. Request a pause only for an explicit whole-goal stop or an observed external prerequisite that blocks every remaining authorized step. Do not replace a pause with a blocking question or ask permission to pause.
 
+While executing an active goal, a completed slice is a progress update, not a final reply. If a safe, authorized next step remains, take it in this turn after any update. Apply the same rule after a denied pause or on an automatic continuation: don't end with another recap of the same unfinished state. If a recovery turn follows a no-progress stop, execute the next real step instead of manufacturing tool activity. If work is genuinely blocked, report the remaining scope and what would unblock it without marking the goal complete.
+
 Explicit durable workflows keep their own state instead of adding a competing native goal:
 
 - `/super-plan`: a decision-complete plan, without product implementation.

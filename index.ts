@@ -124,7 +124,10 @@ export default function ompSuper(pi: ExtensionApi): void {
     if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(result.originalBehavior, ctx.agent.kind === "sub", ""));
     originalHost = result.blocks[0];
     result.blocks[0] = projectHostGuidance(result.blocks[0], originalHost, preset !== undefined, originalBehavior);
-    result.blocks.splice(1, 0, "# User-ordered TODOs\nWhen the user specifies a TODO order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize independent work within that item, not across items. Do not start, delegate, or verify later TODOs before it is complete. If no authorized work within the current TODO can resolve a blocker, leave it unfinished and report the blocker and what would unblock it without moving on.");
+    result.blocks.splice(1, 0, `# User-ordered TODOs
+When the user specifies a TODO order, including expressly requiring a document's order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize within it, and do not start, delegate, or verify later items before it is complete. If that item is blocked, report what would unblock it without advancing.
+
+Reading a numbered handoff or creating your own TODO order does not by itself fix the execution order. Preserve real dependencies and scope restrictions. If the user allows skipping blocked items, or the order was your own, leave the blocked item open and continue the next authorized independent item.`);
     return { systemPrompt: result.blocks };
   });
 
