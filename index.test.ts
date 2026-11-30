@@ -239,13 +239,14 @@ test("child profiles follow their model while preserving role, assignment, tools
   const blocks = await runStartHooks(handlers, { prompt: "implement the assigned unit", systemPrompt: assignment }, ctx);
   const profile = renderPreset({ id: "gpt-6-astra" }, { surface: "app", toolNames: [], subagent: true });
   if (!profile) throw new Error("Expected initial child preset");
-  expect(blocks[0]).toContain(`<omp-model-preset>\n${profile.prompt}`);
   const orderedTodos = blocks[1];
   expect(orderedTodos).toMatch(/^# User-ordered TODOs\n/);
   expect(blocks.slice(2)).toEqual(assignment.slice(1));
   expect(assignment[0]).toBe(base);
-  const originalProfile = /<omp-model-preset>\n([\s\S]*?)\n<\/omp-model-preset>/.exec(blocks[0])?.[1];
-  if (!originalProfile) throw new Error("Expected child preset block");
+  const [, opening, originalProfile] = /<omp-model-preset>\n([^\n]+\n\n)([\s\S]*?)\n<\/omp-model-preset>/.exec(blocks[0]) ?? [];
+  if (!opening || !originalProfile) throw new Error("Expected child opening and preset block");
+  expect(originalProfile.slice(0, profile.prompt.length)).toBe(profile.prompt);
+  const prefix = `<omp-model-preset>\n${opening}`;
   const scope = originalProfile.slice(profile.prompt.length);
   const user = { role: "user", content: blocks[0] };
   const tools = [{ type: "function", function: { name: "read", parameters: { type: "object" } } }];
@@ -260,7 +261,7 @@ test("child profiles follow their model while preserving role, assignment, tools
     expect(expected).toBeDefined();
     const payload = { messages: [...blocks.map(content => ({ role: "system", content })), user], tools };
     const updated = hook({ payload } as never, ctx as never) as typeof payload;
-    expect(updated.messages[0].content).toContain(`<omp-model-preset>\n${expected}${scope}\n</omp-model-preset>`);
+    expect(updated.messages[0].content).toContain(`${prefix}${expected}${scope}\n</omp-model-preset>`);
     expect(updated.messages.slice(1)).toEqual(payload.messages.slice(1));
     expect(updated.messages.at(-1)).toBe(user);
     expect(updated.tools).toBe(tools);
@@ -277,11 +278,11 @@ test("child profiles follow their model while preserving role, assignment, tools
   }
   const currentProfile = renderPreset(ctx.model, { surface: "app", toolNames: activeTools, subagent: true });
   if (!currentProfile) throw new Error("Expected selected child profile");
-  expect(refreshed.messages[0].content).toContain(`<omp-model-preset>\n${currentProfile.prompt}`);
+  expect(refreshed.messages[0].content).toContain(`${prefix}${currentProfile.prompt}`);
   const nextBlocks = await runStartHooks(handlers, { prompt: "continue", systemPrompt: assignment }, ctx);
   const nextProfile = renderPreset(ctx.model, { surface: "app", toolNames: [], subagent: true });
   if (!nextProfile) throw new Error("Expected next turn's child preset");
-  expect(nextBlocks[0]).toContain(`<omp-model-preset>\n${nextProfile.prompt}`);
+  expect(nextBlocks[0]).toContain(`${prefix}${nextProfile.prompt}`);
   expect(nextBlocks.slice(1)).toEqual([orderedTodos, ...assignment.slice(1)]);
 });
 

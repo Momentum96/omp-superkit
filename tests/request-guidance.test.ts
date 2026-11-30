@@ -148,7 +148,9 @@ test("a provider prefix survives the role refresh in coalesced Responses instruc
   const functions = defs.map(({ name, description, parameters }) => ({ type: "function", name, description, parameters }));
   const request = { instructions: s.blocks[0], input, tools: functions };
   const plain = s.request(request, model) as typeof request;
-  expect(plain.instructions).toContain("Grok 4.7");
+  const profile = renderPreset(model, { surface: "app", toolNames: defs.map(tool => tool.name) });
+  expect(profile?.name).toBe("grok-4.7");
+  expect(plain.instructions).toContain(`<omp-model-preset>\n${profile?.prompt}`);
   expect(plain.instructions).toContain("await tool.task(");
   const prefixed = s.request({ ...request, instructions: prefix + request.instructions }, model) as typeof request;
   expect(prefixed.instructions).toBe(prefix + plain.instructions);
@@ -174,17 +176,22 @@ test("Devin's assigned Gemini backend gets the Gemini profile without replacing 
 });
 
 test("Devin's adaptive SWE-2.1 assignment gets Kimi K3 guidance without changing the assigned lane", () => {
-  const s = session(native);
   const router = { id: "adaptive", api: "devin-agent" };
+  const s = session(native, { model: router });
+  const nativeEngineering = native.slice(native.indexOf("# Engineering\n"), native.indexOf("\n§ Runtime\n"));
+  const fallback = `<omp-model-preset>\n${nativeEngineering}\n</omp-model-preset>`;
+  expect(s.blocks[0]).toContain(fallback);
   const input = {
     prompt: s.blocks[0], chatModelUid: "swe-2-1-xhigh-lightning", modelAssignmentJwt: "test-assignment",
     chatMessagePrompts: [{ prompt: "inspect" }], tools: [],
   };
   const result = s.request(input, router) as typeof input;
-  expect(result.prompt).toContain("running on Kimi K3.");
+  const profile = renderPreset({ id: "kimi-k3" }, { surface: "app", toolNames: [] });
+  expect(profile?.name).toBe("kimi-k3");
+  expect(result.prompt).toContain(`<omp-model-preset>\n${profile?.prompt}\n</omp-model-preset>`);
   expect({ ...result, prompt: input.prompt }).toEqual(input);
   const labeledRouter = { ...router, name: "SWE-2.1" };
   const next = s.request({ ...result, chatModelUid: "swe-2-1-preview" }, labeledRouter) as typeof input;
-  expect(next.prompt).toContain("You are omp's trusted coding assistant.");
+  expect(next.prompt).toContain(fallback);
   expect(next.chatModelUid).toBe("swe-2-1-preview");
 });

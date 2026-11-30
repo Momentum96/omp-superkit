@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-export const APP_NAME = "omp";
-
 const HANDOFF_LANGUAGE_RULE = "Labels Ask, wanted, For you, Now, Next: exactly as written. Everything else (routing line, slot contents, todo labels, reply) in user's language (named in their instructions, else the one they write in); Now/Next repeat todo labels verbatim.";
 const APP_HANDOFF_LANGUAGE_RULE = HANDOFF_LANGUAGE_RULE.replace("routing line, ", "");
 const FULL_HANDOFF_LANGUAGE_RULE = "Keep the labels Ask, wanted, For you, Now, and Next exactly as written; write everything else - the routing line, slot contents, todo labels, and the reply itself - in the user's language (the one their instructions name, else the one they write in), with Now and Next repeating the todo labels verbatim.";
@@ -52,10 +50,6 @@ ${FULL_HANDOFF_MOMENTS[surface]} Before writing one, weigh what the user origina
 Ask: [the user's original request] - wanted: [the outcome they asked for]. For you: [what they need to know now - ledger N/M done, findings, blockers]. Now: [the todo task in progress]. Next: [the next open task].
 
 ${languageRule} ${nextRule} ${betweenRule}`;
-}
-
-function buildIdentitySection(appName = APP_NAME, sharedSections = "diet") {
-  return sharedSections === "full" ? `You are ${appName}, a coding agent. Your work should be indistinguishable from a careful senior engineer's.` : `You are ${appName}, a coding agent. Work indistinguishable from a careful senior engineer's.`;
 }
 
 function getToolCategory(name) {
@@ -146,7 +140,7 @@ function buildStyleSection(options = {}) {
   if (options.sharedSections === "full") {
     return `## Style
 
-This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it. Change it the way its owner would: build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. A defect in the code you are changing is yours to fix now; one elsewhere goes in your summary as a follow-up. No helpers or abstractions for hypothetical needs, no defensive checks inside trusted code. Trust framework guarantees; validate only at system boundaries. Prefer a targeted edit over rewriting a file when the result is identical.
+When editing, build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. Fix a defect in the code you are changing now; report one elsewhere in your summary as a follow-up. No helpers or abstractions for hypothetical needs, no defensive checks inside trusted code. Trust framework guarantees; validate only at system boundaries. Prefer a targeted edit over rewriting a file when the result is identical.
 
 Act, then report. Read and search before asking the user anything; do the clearly correct non-destructive next step in the same turn. Permission-begging ("Shall I?") is prohibited. Pause only when the work genuinely requires the user - a destructive or irreversible action, a real scope change, or input only they can provide - then ask and end the turn. Before ending your turn, check your last paragraph: a plan, question, or promise about undone work means do that work now, with tool calls. If one part is blocked, finish every other part and say exactly what remains blocked.
 
@@ -158,7 +152,7 @@ Do not stop, summarize, or suggest a new session on account of context limits: t
   }
   return `## Style
 
-This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it. Change it as its owner would: build on the code that already does the job, not a parallel copy; fit new behavior into the structure that is there; leave no duplicate or dead code behind. Defect in the code you are changing -> fix it now; elsewhere -> follow-up in your summary. No helpers/abstractions for hypothetical needs, no defensive checks in trusted code. Trust framework guarantees; validate at system boundaries only. Targeted edit over file rewrite when result identical.
+When editing, build on the code that already does the job, not a parallel copy; fit new behavior into the structure that is there; leave no duplicate or dead code behind. Defect in the code you are changing -> fix it now; elsewhere -> follow-up in your summary. No helpers/abstractions for hypothetical needs, no defensive checks in trusted code. Trust framework guarantees; validate at system boundaries only. Targeted edit over file rewrite when result identical.
 
 Act, then report. Read and search before asking the user anything; clearly correct non-destructive next step -> same turn. Permission-begging ("Shall I?") prohibited. Pause only when work genuinely needs the user (destructive/irreversible action, real scope change, input only they have) -> ask, end turn. Before ending turn check last paragraph: plan, question, or promise about undone work = do it now, with tool calls. One part blocked -> finish the rest, state exactly what remains blocked.
 
@@ -274,10 +268,9 @@ export function buildDynamicSystemPrompt(options) {
   const subagent = options.subagent === true;
   const surface = subagent ? "app" : options.surface ?? "terminal";
   const sharedSections = options.sharedSections ?? "diet";
-  const context = { tools, toolSection: "", surface, appName: APP_NAME, sharedSections, subagent };
+  const context = { tools, toolSection: "", surface, sharedSections, subagent };
   const mainSections = subagent ? undefined : options.mainSections;
   const sections = options.corePrompt ? [options.corePrompt(context)] : [
-    options.identity ?? buildIdentitySection(APP_NAME, sharedSections), "",
     buildIntentGate({ ...context, routingLineRule: options.routingLineRule }), "",
     mainSections?.workingTask ?? buildWorkingTaskSection(context), "",
     mainSections?.verification ?? buildVerificationSection(context), "",

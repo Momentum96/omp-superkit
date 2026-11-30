@@ -2,7 +2,7 @@
 
 import { buildFileOperationsTuning } from "./file-operations.js";
 import { GPT_APP_UNRUN_CHECK_RULE, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { APP_NAME, CHAT_FINAL_MESSAGE, CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { CHAT_FINAL_MESSAGE, CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 
 const INTENT_GATE_LEAD9 = {
   terminal: `Open every turn with one short visible line before anything else:
@@ -18,9 +18,7 @@ function buildGpt55Core(context) {
   const todo = !subagent && toolNames.includes("todo")
     ? `Todo discipline: for any non-trivial task (2+ steps, uncertain scope, or multiple items), call \`todo\` with atomic items before starting. Keep exactly one item \`in_progress\`, mark items \`completed\` the moment they finish (never in batches), and update the list when scope shifts. Trivial single-step asks need no todo list.\n\n`
     : "";
-  return `You are ${context.appName ?? APP_NAME}, a coding agent. Ship work indistinguishable from a careful senior engineer's.
-
-## Intent Gate
+  return `## Intent Gate
 
 ${subagent ? "Work within the host's specialist role and assigned scope. Bring material blockers to the parent." : INTENT_GATE_LEAD9[terminalOrApp(surface)]}
 
@@ -70,7 +68,7 @@ Plain, concrete prose; bullets only for genuinely list-shaped content. ${subagen
 
 Have an opinion when context supports one. If the user proposes something broken, say what breaks and what to do instead - once - then defer to their call.
 
-This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it. Change it the way its owner would: build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. A defect in the code you are changing is yours to fix now; one elsewhere goes in your summary as a follow-up. Default to ASCII unless the file already uses Unicode.
+When editing, build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. Fix defects in the code you are changing now; report defects elsewhere in your summary as follow-ups. Default to ASCII unless the file already uses Unicode.
 
 Write directly, without moralizing. Label unverified sources and respect applicable safety rules.
 

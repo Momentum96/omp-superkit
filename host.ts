@@ -5,6 +5,13 @@ export interface HostPrompt {
 
 export const PRESET_OPENING = /<om[op]-model-preset>/;
 export const PRESET_REGION = /<(om[op]-model-preset)>([\s\S]*?)<\/\1>/g;
+const NATIVE_ROLE_INTRO = "You are omp's trusted coding assistant.\n\n";
+
+export function nativeFallbackBehavior(originalBehavior: string): string {
+  return originalBehavior.startsWith(NATIVE_ROLE_INTRO)
+    ? originalBehavior.slice(NATIVE_ROLE_INTRO.length)
+    : originalBehavior;
+}
 
 export const taskWorkerSelection = "When the host permits delegation, use its native `task` contract. For each independent item you have decided to delegate, prefer `sonic` (`agent: \"sonic\"`) for mechanical edits or fixed collection when the inputs, scope, steps and acceptance check are settled. Omit `agent` for work that still needs investigation, diagnosis, design or contract judgment when no specialist fits. If `sonic` is unavailable, keep the work inline or use the default worker if delegation still helps. Choose by the decisions left, not by file count."
   + " Put compatible independent items in one `tasks` batch even when their roles differ. Do not split work just to use `sonic`, and keep the host's permissions and scheduling rules.";
@@ -34,7 +41,7 @@ export function replaceHostBehavior(blocks: string[], behavior: string): HostPro
   const heading = /\n([§⁂]) Role\n/.exec(base);
   // OMP 18.20 removed the Role heading from its default template. Recognize
   // that exact native opening, not arbitrary custom text before Runtime.
-  const headerless = base.startsWith("You are omp's trusted coding assistant.\n\n# Engineering\n");
+  const headerless = base.startsWith(`${NATIVE_ROLE_INTRO}# Engineering\n`);
   if (!heading && !headerless) return undefined;
   const role = heading?.index ?? 0;
   const marker = heading?.[1] ?? "⁂";

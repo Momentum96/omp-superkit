@@ -34,9 +34,8 @@ const DEEPSEEK_V4_RULES = [
     directive: "Aim extended reasoning at the problem - the code, the design, the failure - and end it in an action. When reasoning stalls on a missing fact, stop deliberating and fetch the fact; a cheap read beats a long internal debate. Deliver a conclusion and a recommendation, not a survey of options."
   }
 ];
-export function buildDeepseekV4FlashIntro(modelLabel) {
-  return `You are running on ${modelLabel} - fast, literal, and structure-first. Read instructions as decision rules: literal scopes are literal ("every", "all", and "each" mean the full set), mechanical or already-specified work is executed directly, and deliberation is saved for genuine risk - ambiguity, failure, irreversible operations.`;
-}
+export const DEEPSEEK_V4_FLASH_INTRO = 'Read instructions as decision rules: literal scopes are literal ("every", "all", and "each" mean the full set). Execute mechanical or already-specified work directly, and save deliberation for genuine risk - ambiguity, failure, irreversible operations.';
+
 export function buildDeepseekV4Tuning(preset, intro, { selectedTools, subagent }) {
   const hasTodo = !subagent && selectedTools.includes("todo");
   const directives = DEEPSEEK_V4_RULES

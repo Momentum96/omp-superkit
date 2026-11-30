@@ -3,7 +3,7 @@
 // https://github.com/code-yeongyu/senpi/tree/3db1d1604ef3693240377136d2b3af670b4d53b9
 
 import { buildAsyncRules, buildPendingResults, EXECUTION_ORDER, SHELL_STATE } from "./execution-tooling.js";
-import { APP_NAME, APP_UNRUN_CHECK_RULE, UNRUN_CHECK_RULE, buildTestDisciplineSection, categorizeTools, getToolsPromptDisplay } from "./shared-prompt.js";
+import { APP_UNRUN_CHECK_RULE, UNRUN_CHECK_RULE, buildTestDisciplineSection, categorizeTools, getToolsPromptDisplay } from "./shared-prompt.js";
 
 function buildIntentSection(surface, subagent, hasAsk) {
   const opening = subagent
@@ -82,7 +82,6 @@ export function buildClaudeSystemPrompt(options) {
     : "If no host delivery is expected, report the dependency as unresolved.";
   const replies = buildReplySection({ surface, subagent, todo, briefUpdatesBetweenHandoffs });
   return [
-    `You are ${APP_NAME}, a coding agent. Your work should be indistinguishable from a careful senior engineer's.`,
     buildIntentSection(surface, subagent, hasTool("ask")),
     `## Working the Task
 

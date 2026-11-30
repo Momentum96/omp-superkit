@@ -211,7 +211,8 @@ try {
       const system = systemText(body);
       assert.equal(system.split("<omp-model-preset>").length - 1, 1, `${role}: exactly one preset marker`);
       assert.equal(system.split("</omp-model-preset>").length - 1, 1);
-      assert(system.includes(`<omp-model-preset>\n${profile.prompt}\n\n`), `${role}: outbound payload must contain the complete shipped profile`);
+      const shipped = /<omp-model-preset>\n[^\n]+\n\n([\s\S]*?)\n<\/omp-model-preset>/.exec(system)?.[1];
+      assert(shipped?.startsWith(`${profile.prompt}\n\n`), `${role}: the complete shipped profile must follow the child opening`);
       assert(!system.includes("<omp-ulw-policy>"), `${role}: no inherited parent SUPER policy`);
       assert(!system.includes("<ultrawork-mode>"), `${role}: no inherited parent SUPER directive`);
       for (const block of injected.blocks.slice(1)) assert(system.includes(block), `${role}: outbound payload must retain each trailing block`);

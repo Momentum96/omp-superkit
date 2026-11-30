@@ -2,7 +2,7 @@
 
 import { buildFileOperationsTuning } from "./file-operations.js";
 import { GPT_APP_UNRUN_CHECK_RULE, GPT_APP_UNVERIFIED_SLOT, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { APP_NAME, CHAT_FINAL_MESSAGE, CHAT_REPLY_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, terminalOrApp } from "./shared-prompt.js";
+import { CHAT_FINAL_MESSAGE, CHAT_REPLY_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, terminalOrApp } from "./shared-prompt.js";
 
 const INITIATIVE_BIAS = "The request sets the scope: deliver all of it and only it. Fill routine gaps from the code and the conversation, and carry the task through failed calls and long turns; when one part is blocked outside your reach, finish the rest and say what you left out and why.";
 const APPROVAL = "Existing authorization applies only within its stated scope and host/project rules. Proceed with reversible local work the request covers. Get required approval before deploys, external writes, merges, destructive commands, or paid actions. An unanswered or dismissed question grants no authorization.";
@@ -75,7 +75,7 @@ function buildGpt6Core(context) {
     toolNames.includes("bash") && "When an external condition needs a new watch, use asynchronous bash with no deadline under its watcher contract; a named ready service follows its own contract. Use the process controls for an existing run rather than launching a duplicate."
   ].filter(Boolean).join("\n\n");
   const unrunChecks = surface !== "terminal" ? GPT_APP_UNRUN_CHECK_RULE : "Say what you could not run and why.";
-  return `You are ${context.appName ?? APP_NAME}, a coding agent. You and the user share one workspace; carry their intended goal to completion with work indistinguishable from a careful senior engineer's.
+  return `Treat the workspace as shared with the user. Carry their intended goal to completion within the authorized scope.
 
 ## Intent Gate
 
@@ -103,7 +103,7 @@ ${workRules}
 
 ${ROOT_CAUSE}
 
-This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it. The fix lands at the cause, made the way the codebase's owner would make it: built on the code that already does the job instead of a parallel copy, fitted into the structure that is there, with no duplicate or dead code left behind; fewer new names, helpers, and layers; single-use logic inline; no error handling, fallbacks, retries, or shims for cases the current contracts exclude; validation at system boundaries only. A defect in the code you are changing is yours to fix now; problems outside it go in the final message unexplored unless one blocks the goal. Match the codebase's style.
+Fix defects at the cause. When editing, build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. Minimize new names, helpers, and layers; keep single-use logic inline. Do not add error handling, fallbacks, retries, or shims for cases the current contracts exclude; validate only at system boundaries. Fix defects in the code you are changing now; report problems outside it in the final message without investigating unless one blocks the goal. Match the codebase's style.
 
 ${RECOVERY}
 

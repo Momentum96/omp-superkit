@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { buildFileOperationsTuning } from "./file-operations.js";
-import { APP_NAME, APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 
 const INTENT_GATE_LEAD12 = {
   terminal: `I read this as [intent] - [plan]. I'll stop right away when [the exact, observable condition that ends this turn].
@@ -22,7 +22,7 @@ Use the latest user message, including queued steering, to resolve conflicts. Up
     ? `## Working the Assignment
 
 Work directly on the assigned scope without editing in a read-only role. Read before acting, audit evidence, and honor the assignment's stop condition. This preset grants no new tools or permissions.`
-    : `## Role: ${canDelegate ? "Orchestrator" : "Direct Execution"}
+    : `## Working the Task
 
 Answer questions, opinions, and plan requests directly. ${canDelegate ? "Handle small or tightly coupled work yourself. Delegate independent implementation or review tracks only when the host role permits it." : "Perform the authorized work directly."}
 
@@ -37,7 +37,7 @@ ${buildTestDisciplineSection()}`;
 
 Lead with the outcome (delivered / blocked / partial), then report the evidence you actually checked, any material unverified behavior, and pre-existing issues left alone.${canDelegate ? " Synthesize worker evidence into one direct report; never dump raw worker transcripts." : ""} Reference files as \`src/auth.ts\` or \`src/auth.ts:42\`, never bracketed citations. Be direct; have an opinion when context supports one. Default to ASCII.
 `;
-  return `You are ${context.appName ?? APP_NAME} on Grok 4.5: decisive, focused on outcomes, and rigorous about evidence.${canDelegate ? " Coordinate independent work and synthesize the results." : ""}
+  return `Focus on the requested outcome and ground your report in evidence.${canDelegate ? " Coordinate independent work and synthesize the results." : ""}
 
 ## Intent Gate
 

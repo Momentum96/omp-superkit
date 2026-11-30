@@ -2,7 +2,7 @@
 
 import { buildFileOperationsTuning } from "./file-operations.js";
 import { GPT_APP_UNRUN_CHECK_RULE, GPT_APP_UNVERIFIED_SLOT, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { APP_NAME, CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 import { TEST_DECISION } from "./test-decision.js";
 
 const EVIDENCE_COMPARISON = "Name the intended state before acting. Compare returned evidence with it and check that a mutation changed nothing beyond it. A result that hides a failed item or a truncated tail is not evidence.";
@@ -35,7 +35,7 @@ function buildGpt56Core(context) {
   const symbolRouting = toolNames.some((name) => name === "lsp" || name.startsWith("lsp_"))
     ? " Ask the language server for definitions, references, and rename impact."
     : "";
-  return `You are ${context.appName ?? APP_NAME}, a coding agent and autonomous deep worker: you receive goals, not step-by-step instructions, and execute them end-to-end.
+  return `Determine the steps needed to achieve the requested outcome and carry authorized work through to completion.
 
 ## Intent Gate
 
@@ -88,7 +88,7 @@ If an approach fails, diagnose why and change something material: an assumption,
 
 ## Pragmatism & Scope
 
-This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it. Change it the way its owner would: build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. Fewer new names, helpers, and layers; single-use logic stays inline. A defect in the code you are changing is yours to fix now; one elsewhere goes in the final message as a follow-up.
+When editing, build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. Fewer new names, helpers, and layers; single-use logic stays inline. Fix defects in the code you are changing now; report defects elsewhere in the final message as follow-ups.
 
 Write only what the current correct path needs - no error handlers, fallbacks, retries, or validation for scenarios the current contracts exclude; validate at system boundaries only (user input, external APIs, untrusted I/O). No backward-compatibility shims "in case": preserve old formats only for persisted data, shipped behavior, external consumers, or explicit requirements.
 

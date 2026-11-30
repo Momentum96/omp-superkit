@@ -29,7 +29,7 @@
  * prompts/models/; presets.ts assembles them for the active OMP capabilities.
  */
 import { codeModeGuidance, type ToolInfo } from "./code-mode";
-import { PRESET_REGION, replaceHostBehavior } from "./host";
+import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior } from "./host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./host-guidance";
 import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./payload";
 import type { CodexCompletion } from "./payload";
@@ -62,10 +62,11 @@ interface ModelPromptApi {
 type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi;
 
 function markPreset(prompt: string, subagent: boolean, guidance: string): string {
+  const opening = subagent ? "You are a subagent, not the main agent.\n\n" : "";
   const scope = subagent
-    ? "\n\n## Delegated execution\n\nYou are a subagent, not the main agent. Apply this model's working methods within the host-provided specialist role and assigned task. The host's child role, tool restrictions, shared context, assignment, cooperation rules and completion/output protocol take precedence over generic directions in this preset. Preserve read-only and no-edit limits; do not acquire tools or permissions from this text. Do not take over the parent's orchestration, user-facing routing lines, progress reports or todo tracking. Follow the child's verification limits and return required evidence and unrun checks to the parent; do not run builds, tests or formatters when the host forbids them. Finish through the host's actual child completion protocol, including yield only when provided."
+    ? "\n\n## Delegated execution\n\nApply this model's working methods within the host-provided specialist role and assigned task. The host's child role, tool restrictions, shared context, assignment, cooperation rules and completion/output protocol take precedence over generic directions in this preset. Preserve read-only and no-edit limits; do not acquire tools or permissions from this text. Do not take over the parent's orchestration, user-facing routing lines, progress reports or todo tracking. Follow the child's verification limits and return required evidence and unrun checks to the parent; do not run builds, tests or formatters when the host forbids them. Finish through the host's actual child completion protocol, including yield only when provided."
     : "";
-  return `<omp-model-preset>\n${prompt}${guidance ? `\n\n${guidance}` : ""}${scope}\n</omp-model-preset>`;
+  return `<omp-model-preset>\n${opening}${prompt}${guidance ? `\n\n${guidance}` : ""}${scope}\n</omp-model-preset>`;
 }
 
 export default function ompSuper(pi: ExtensionApi): void {
@@ -121,7 +122,7 @@ export default function ompSuper(pi: ExtensionApi): void {
     }
     originalBehavior = result.originalBehavior;
     if (preset && ctx.model && !acpGuidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
-    if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(result.originalBehavior, ctx.agent.kind === "sub", ""));
+    if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(nativeFallbackBehavior(result.originalBehavior), ctx.agent.kind === "sub", ""));
     originalHost = result.blocks[0];
     result.blocks[0] = projectHostGuidance(result.blocks[0], originalHost, preset !== undefined, originalBehavior);
     result.blocks.splice(1, 0, `# User-ordered TODOs
@@ -173,7 +174,7 @@ Reading a numbered handoff or creating your own TODO order does not by itself fi
     let replacement = profiles.get(key);
     if (replacement === undefined) {
       const preset = renderPreset(model, requestOptions);
-      replacement = { prompt: markPreset(preset?.prompt ?? originalBehavior, ctx.agent.kind === "sub", guidance), modelGuidance: preset !== undefined };
+      replacement = { prompt: markPreset(preset?.prompt ?? nativeFallbackBehavior(originalBehavior), ctx.agent.kind === "sub", guidance), modelGuidance: preset !== undefined };
       profiles.set(key, replacement);
     }
     const host = originalHost;

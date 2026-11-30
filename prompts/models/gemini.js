@@ -4,7 +4,7 @@
 // SUPER workflow guidance draws on OMO's Ultrawork and Atlas behavior, rewritten for OMP:
 // https://github.com/code-yeongyu/oh-my-openagent/tree/6af41f02ae3f7dfc8992f07f7e4ecab58b747acc/packages/prompts-core/prompts
 
-import { APP_NAME, APP_UNRUN_CHECK_RULE, UNRUN_CHECK_RULE, buildDynamicSystemPrompt } from "./shared-prompt.js";
+import { APP_UNRUN_CHECK_RULE, UNRUN_CHECK_RULE, buildDynamicSystemPrompt } from "./shared-prompt.js";
 
 const WORKING_THE_TASK = `## Working the Task
 
@@ -26,7 +26,6 @@ export function buildGeminiPrompt(options) {
   const question = options.selectedTools.includes("ask") ? "Use `ask` for that question." : "Ask one focused question.";
   return buildDynamicSystemPrompt({
     ...options,
-    identity: `You are ${APP_NAME}, a coding agent running on Gemini. Your work should be indistinguishable from a careful senior engineer's.`,
     routingLineRule: "Keep the routing line in plain prose and follow it with the tool calls that start the work when tools are needed",
     mainSections: {
       workingTask: WORKING_THE_TASK,

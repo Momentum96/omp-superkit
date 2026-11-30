@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { buildExecutionToolingParagraph } from "./execution-tooling.js";
-import { APP_NAME, APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
+import { APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
 
 const DEEPSEEK_V41_FLASH_RULES = [
   {
@@ -64,9 +64,7 @@ function buildDeepseekV41FlashCore(context) {
   const toolNames = context.tools.map((tool) => tool.name);
   const surface = terminalOrApp(context.surface);
   const finalMessage = context.surface === "chat" ? `${CHAT_FINAL_MESSAGE}, written` : "The final message of a change opens with the Handoff block, its For you slot written";
-  return `You are ${context.appName ?? APP_NAME}, a coding agent running on DeepSeek V4.1 Flash. Your work should be indistinguishable from a careful senior engineer's.
-
-RFC 2119 keywords: MUST, SHOULD, MAY. NEVER = MUST NOT.
+  return `RFC 2119 keywords: MUST, SHOULD, MAY. NEVER = MUST NOT.
 
 ## Intent Gate
 
