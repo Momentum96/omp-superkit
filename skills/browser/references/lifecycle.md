@@ -103,6 +103,12 @@ opening does not navigate that page. A target listing is not user consent to man
 Do not print unrelated private tab details in reports. Borrowing is not BrowserSkill's prompted
 `tabBorrow` protocol; required authorization must already exist.
 
+In 19.4, several Chrome profiles can each have a relay. Listed targets carry their `relay` where
+available, and a target is adopted through the relay that owns it. A new tab without `target`
+uses the most recently started relay by default. If the task requires a particular profile, use
+its observed relay URL as `app` to scope discovery or open a tab; do not infer profile identity
+from the unqualified default.
+
 Relay actions run in the user's real session and sites attribute them to the user. Do not navigate
 an unrelated visible tab, submit external writes or make consequential changes without applicable
 authorization. Avoid focus-stealing window actions. Native host focus protections are not a promise
@@ -159,9 +165,11 @@ triggers inside one `tab.run`. Reopening with initialization/download/UA options
 re-read state afterward. A timeout or renderer recovery can invalidate handles or reload the page;
 inspect current state before repeating input that may already have landed.
 
-Owned managed tabs may freeze when a turn settles and idle-close later. `persist: true` opts out;
-use it only when required. Relay tabs are not auto-frozen. On a relay tab OMP opened, persist can
-also leave it in Chrome after the session, so do not set it merely for convenience.
+Owned managed Chromium tabs freeze at turn settle by default. WebKit and Tern are not frozen;
+animations can keep running until the tab closes. Owned Chromium, WebKit and Tern tabs may
+idle-close; relay, connected, spawned and cmux tabs do not use this idle policy.
+`persist: true` opts an owned tab out of freeze and idle-close. On a relay tab OMP opened,
+persist can also leave it in Chrome after the session, so set it only when required.
 
 Close the exact owned handle in a finally path. Connected pages, borrowed relay tabs and adopted
 Tern blocks are released, not closed. Spawned applications are killed only when explicitly requested

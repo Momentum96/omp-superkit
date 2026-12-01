@@ -69,7 +69,7 @@ omp -e ./omp-superkit
 请求提供 Eval 时，Superkit 优先引导模型通过 Eval 执行普通桥接调用，包括单次调用，即使同一工具也可直接调用。没有 Eval 的请求保留原有路径。Google 格式的请求以当次请求实际提供的工具为准。基于 ACP 的 Antigravity CLI 自行管理工具传输，Superkit 只在会话提示词中添加有条件的 Eval 指引，不改写其工具声明。Superkit 不隐藏工具、不复制参数定义，也不授予权限。
 
 - 默认使用 JavaScript。需要 Python 库、API、已有内核状态，或 JS 不可用时，使用 Python。通过 `await tool["name"](args)` 调用工具，通过 `tool.bash` 查询挂载命令的帮助。
-- 通过 `tool.task` 启动异步子任务。阻塞式子任务直接调用 `task`，以保留用量统计。Prewalk 模型切换、审批、等待、会话控制和附件交付沿用原生路径。挂载的 `propose`、`resolve`、`reject` 通过外层 `bash` 调用，不在 Eval 内执行。
+- 按当前参数定义，通过 `tool.task` 启动普通异步子任务。阻塞式子任务直接调用 `task`，以保留用量统计。在 Windows 上，向子任务传递 Python 内核定义的工具时，先结束单元，再直接调用 `task`。Prewalk 模型切换、审批、等待、会话控制和附件交付沿用原生路径。挂载的 `propose`、`resolve`、`reject` 通过外层 `bash` 调用，不在 Eval 内执行。
 - 独立的读取、搜索和查询可并行执行；修改、审批、等待和有依赖的调用顺序执行。
 
 **代码模式是面向模型的调用指引，不是沙箱，也不是执行安全边界。**

@@ -54,8 +54,6 @@ export function renderPreset(model: PresetModel, options: PresetOptions): { name
   // Common tool documentation owns execution transport, including when eval is absent.
   // Keep model-specific observation, evidence, and recovery obligations transport-neutral.
   prompt = prompt
-    .replace(/Sort (?:each multi-call step first:|a multi-call step before you write it:)[^\n]+/g, "")
-    .replace(/(?:Direct tool call only when:|Call a tool directly only when|Use a direct tool call when one call is enough)[^\n]+/g, "")
     .replace(/Before each response, (?:privately )?list what you need next, then request every item that does not depend on another's result in that one response; sequence only true dependencies, and never fill missing parameters with placeholders\./g, "Never fill missing parameters with placeholders.")
     .replace("Put every independent read, search, and probe in one response; sequence only true dependencies; NEVER fill a parameter with a placeholder.", "NEVER fill a parameter with a placeholder.")
     .replace(/Name expected state before running a cell; on return COMPARE evidence to it; for a mutating cell also confirm nothing changed beyond it\./g, "Name the intended state before acting; compare returned evidence with it and confirm a mutation changed nothing beyond it.")

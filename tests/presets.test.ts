@@ -40,6 +40,7 @@ describe("local model presets", () => {
           if (name !== "gpt-6.2") {
             expect(base?.name).toBe(name);
             expect(base?.prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
+            expect(base?.prompt).not.toMatch(/\bparallel\(thunks\)/);
           }
           // Generic GPT-5 is not automatically selected.
           if (name === "gpt-5") continue;

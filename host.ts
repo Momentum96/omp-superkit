@@ -14,7 +14,7 @@ export function nativeFallbackBehavior(originalBehavior: string): string {
 }
 
 export const taskWorkerSelection = "When the host permits delegation, use its native `task` contract. For each independent item you have decided to delegate, prefer `sonic` (`agent: \"sonic\"`) for mechanical edits or fixed collection when the inputs, scope, steps and acceptance check are settled. Omit `agent` for work that still needs investigation, diagnosis, design or contract judgment when no specialist fits. If `sonic` is unavailable, keep the work inline or use the default worker if delegation still helps. Choose by the decisions left, not by file count."
-  + " Put compatible independent items in one `tasks` batch even when their roles differ. Do not split work just to use `sonic`, and keep the host's permissions and scheduling rules.";
+  + " When the live schema exposes `tasks[]`, put compatible independent items in one batch even when their roles differ. Otherwise use the advertised single-item schema. Do not split work just to use `sonic`, and keep the host's permissions and scheduling rules.";
 
 /** Adapt known upstream routing rules, not task permissions or model assignments. */
 export function adaptResearchRouting(text: string): string {

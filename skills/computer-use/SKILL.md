@@ -54,6 +54,13 @@ window contents. Other platforms follow the live contract's discovery rules.
 - Group predictable actions and their verification in `computer.run`. Inspect
   the result before choosing an uncertain next action. Predicate waits observe
   the required state; an elapsed sleep is not proof.
+- When advertised on 19.4 or later, use `win.act(intent, { type?, setValue?, threshold?, dryRun? })`
+  for several known AX steps in a row. Give each control and its distinguishing
+  group, not a goal that depends on guessing the next step. If the judge cannot
+  distinguish candidates, inspect the returned refs or refresh AX before
+  choosing. `dryRun` only identifies a candidate. `win.expect(condition, { threshold? })`
+  judges the app, window title and screenshot; use fresh AX or direct inspection
+  for exact or nonvisible state. Neither helper changes approvals or foreground rules.
 - After a meaningful UI change, verify the requested state with fresh AX,
   `win.observe()` or a screenshot. Inspect the actual returned image for visual
   criteria. A successful input call alone does not prove the app acted; apply

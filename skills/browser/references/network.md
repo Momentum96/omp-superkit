@@ -8,12 +8,16 @@ mutate requests or export account data merely because its URL appeared in a log.
 ## Passive request JSON
 
 `tab.requests({ filter?, type?, method?, status?, since?, clear?, limit? })` returns bounded request
-records with stable IDs, URLs, methods, status, timing and headers. Use a substring for direct
-`filter`; `type` is a resource type or list. OMP 18.18.6's direct facade failed to restore a nested
-RegExp filter during this port's live check. For a required regex, construct and apply it inside
-`tab.run` rather than passing it in direct-helper options. Read only matching records and omit sensitive headers from
-shared output. The 18.18.6 Chromium check retained 200 request records; use the live host's limit.
-This is bounded history, not a complete flight recorder for arbitrarily long browsing.
+records with stable IDs, URLs, methods, status, timing and headers. `type` is a resource type or
+list. In 19.4, a string filter without `*` is a substring; `*` matches within a path segment and
+`**` can cross segments, for example `"**/cart.php"`. On older hosts use the advertised syntax;
+if direct helpers cannot transfer a required `RegExp`, construct it inside `tab.run`.
+Use the live host's retention limit: this is bounded history, not a complete flight recorder.
+
+In [19.4](https://github.com/can1357/oh-my-pi/blob/v19.4.0/docs/tools/browser.md), both request
+helpers redact the values of `Authorization`, `Cookie`, `Set-Cookie` and `Proxy-Authorization`.
+That does not sanitize URLs, bodies, HARs or custom secret headers. Keep only the evidence needed
+and redact private data before sharing it.
 
 On Chromium, `tab.request(id)` reads a retained record and lazily obtains its response body. Text
 bodies are strings; binary bodies use `{ base64 }`. `contentType` and `bodyTruncated` describe the

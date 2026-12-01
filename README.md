@@ -69,7 +69,7 @@ Models with `gemini` anywhere in their display name, model ID name segment, or l
 When a request offers Eval, Superkit recommends it for ordinary bridge calls, even for one call and even when the same tool is listed directly. Requests without Eval keep their native routes. Google-format requests use the tools offered on that request. The ACP-based Antigravity CLI owns its tool transport, so Superkit adds conditional Eval guidance to the session prompt rather than rewriting its tool declarations. Superkit does not hide tools, duplicate schemas, or grant permissions.
 
 - Use JavaScript by default. Use Python for Python libraries, APIs or existing kernel state, or when JS is unavailable. Call tools with `await tool["name"](args)` and use `tool.bash` to look up mounted command help.
-- Launch asynchronous workers through `tool.task`. Use direct `task` for blocking workers to preserve usage accounting. Keep Prewalk's handoff, approvals, waits, session control and attachments on their native routes. Run mounted `propose`, `resolve` and `reject` through outer `bash`, never Eval.
+- Launch ordinary asynchronous workers through `tool.task` using its live schema. Use direct `task` for blocking workers to preserve usage accounting, and on Windows to pass Python kernel-defined tools after the cell finishes. Keep Prewalk's handoff, approvals, waits, session control and attachments on their native routes. Run mounted `propose`, `resolve` and `reject` through outer `bash`, never Eval.
 - Independent reads, searches and lookups can run in parallel; mutations, approvals, waits and dependent calls remain sequential.
 
 **Code mode is model-facing guidance, not a sandbox or an execution security boundary.**

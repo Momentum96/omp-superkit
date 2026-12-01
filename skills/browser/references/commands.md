@@ -1,6 +1,6 @@
 # Native browser helpers
 
-The live reference is `help://eval/browser`. The examples are checked against OMP 19.1.0; read the
+The live reference is `help://eval/browser`. This guide covers OMP through 19.4; read the
 active contract before use. An older host need not expose the diagnostic envelopes, Eval-timeout
 inheritance or input forms below. Follow its advertised return shape and deadlines,
 report missing cursor coverage when required, and do not install, upgrade or add a compatibility
@@ -9,7 +9,7 @@ are enabled. JavaScript examples execute in eval, not a shell.
 
 ## Tabs and execution
 
-- `browser.open({ name, url?, app?, viewport?, headed?, timeout?, persist? })` opens or reuses a tab.
+- `browser.open({ name, url?, app?, target?, viewport?, headed?, timeout?, persist? })` opens or reuses a tab.
   `viewport` takes `{ width, height, scale? }`. Inspect the returned backend.
 - `browser.tab(name)` creates a proxy only; it neither opens nor proves the tab exists.
 - `await browser.tabs()` lists managed tabs. `await browser.targets({ app })` discovers adoptable
@@ -74,6 +74,14 @@ Input: `click`, `dblclick`, `hover`, `focus`, `fill`, `type`, `press`, `check`, 
 `uploadFile`, `clickAt`, `mouseMove`, `mouseDown`, `mouseUp`, `wheel`, `scroll`, `drag` and
 `scrollIntoView`. `click(selector, { button?, count? })` supports other buttons/counts on Chromium;
 cmux has narrower support. `fill` replaces text; `type` appends.
+
+When 19.4's judge-backed helpers are advertised, `tab.act(intent, { fill?, select?, threshold?, dryRun? })`
+can chain known navigation, filter or wizard steps without a snapshot between every step.
+Name both the control and the group that distinguishes it. `dryRun` only selects a candidate.
+If selection is ambiguous or too uncertain, inspect the returned candidates and use a current
+explicit ref when identified. `tab.expect(condition, { threshold? })` judges the URL, title and
+viewport screenshot; verify decisive or hidden state with a direct assertion. These helpers do not
+grant consent or replace post-action checks.
 
 For an HTML `<select>`, use `tab.select(selector, …choices)` or `element.select(…choices)`, not
 `fill` or the OS popup menu. In 19.1, a string matches exact value first, then label; use
@@ -146,8 +154,7 @@ formats and lifecycle. Tern and owned WebKit do not support Chromium traces/prof
 has no response bodies. Their raw `page`/`browser` expose only a Puppeteer-like subset, and `a11y`
 covers the main frame. See [network.md](network.md) for backend coverage and private evidence.
 
-Use a substring filter with direct `requests` calls. A nested RegExp in those options failed in the
-inspected 18.18.6 facade; construct regex filtering inside `tab.run` when needed.
+Use the [request filter and redaction rules](network.md#passive-request-json) for network evidence.
 
 Storage/cookie/clipboard helpers exist, but their presence grants no authorization to read secrets,
 export user sessions, clear real profile data or replace a user's clipboard. Keep sensitive state

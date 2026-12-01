@@ -34,6 +34,7 @@ export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
 			? ['Read mounted command help with await tool.bash({"command": "<name> --help"}) inside eval.'] : []),
 		...(enabled.some(tool => tool.name === "task") ? [
 			"Spawn asynchronous workers with await tool.task(args) inside eval. Run blocking workers through top-level task so their usage is recorded for goal budgets and resumed session cost limits. If that route is unavailable, do not spawn a blocking worker through eval.",
+			...(python ? ["On Windows, when passing Python kernel-defined tools to a worker, finish the Python cell and use the advertised top-level task with `tools`. The Python kernel cannot serve those tools while a cell is running, even while it is awaiting a worker."] : []),
 		] : []),
 		"While native Prewalk is waiting for its implementation handoff, send the checklist update via top-level todo when offered and the first authorized file change via the native edit/write route (or an outer bash write-class tool command). Resume using eval for ordinary work after the handoff.",
 		"Use the advertised top-level route whenever the host consumes the outer result: for plan or preview decisions (propose, resolve, reject), call the direct tool when offered, or use outer bash for a mounted command. Never dispatch a decision inside eval. The same top-level rule applies to human questions, native waits, session changes and attachments. Never route around a denied call.",

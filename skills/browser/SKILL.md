@@ -11,8 +11,8 @@ enabled. OMP's own `/browser` remains its headless/visible mode command and is n
 Read `help://eval/browser` before the first browser operation in a session. Use the actual global
 `browser` inside JavaScript or Python `eval`; it is not a standalone tool, package import or MCP
 server. If the prelude is unavailable, report the missing eval/browser capability. Do not install a
-second browser runtime to substitute for it. The live contract wins over this skill's pinned
-19.1 guidance: check the advertised API and backend before assuming the examples apply.
+second browser runtime to substitute for it. Check the advertised API and backend before
+assuming a version-specific example applies.
 
 Use OMP's native Eval `browser` by default for browser work; honor an explicit user choice of
 another tool. Native desktop chrome and unsupported app surfaces use the shipped `computer-use`
@@ -76,6 +76,9 @@ capture outer eval-cell variables: pass explicit `args`. A page `evaluate` execu
 Tern and owned WebKit expose only a Puppeteer-like subset; do not apply a raw Chromium recipe to
 them. In OMP 19.1, direct helpers and a run without an explicit timeout inherit a longer Eval-cell
 timeout; read [commands.md](references/commands.md) and the live contract before relying on it.
+
+For several known steps, use the advertised [`tab.act` helper](references/commands.md#actions-and-waits)
+when the controls are easier to describe than to identify by selectors. Verify the actual page state.
 
 Use state waits with bounded deadlines, never fixed sleeps. Diagnose a failed selector from fresh
 state. Repeating the same failed action is not recovery; change the selector, frame or hypothesis
