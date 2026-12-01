@@ -16,16 +16,18 @@ omp -e ./omp-superkit
 
 In the interactive TUI, enter `/super <task>` or `super <task>` to activate SUPER. It starts an OMP-native goal if continuation isn't stopped and there is no existing goal to preserve. Existing goals, including paused or budget-limited ones, are preserved. RPC clients must create native goals separately.
 
-Slash commands must start the input; mentions such as `Explain /super` do not activate them. Plain SUPER does not automatically select a specialized workflow, and specialized commands do not start a separate plain native goal. Restart OMP after changing the installed extension.
+Slash commands must start the input; mentions such as `Explain /super` do not activate them. Plain SUPER does not select a specialized command, and specialized commands do not start a separate plain native goal. Restart OMP after changing the installed extension.
 
 With an active goal, an agent cannot pause it or wait on a question just because a step failed. A tool-free assessment by the session model requires an explicit user request for that action or evidence of an external blocker leaving no independent work. This uses model tokens, not a confirmation dialog. If work can continue, switching between `pause` and `ask` on the same evidence does not trigger another assessment. A new user instruction or a blocker cited from a new result can reopen it. When the user explicitly stops the whole goal, refusing an unnecessary question does not prevent `pause`. Direct operator goal controls and host interrupts are unchanged.
 
 ### Choose `/super` or `/superstack`
 
-- Use `/super Fix the duplicate notification and verify the retry path` when you want SUPER's goal and continuation behavior, without automatic workflow selection.
+- Use `/super Fix the duplicate notification and verify the retry path` when you want SUPER's goal and continuation behavior without enabling Superstack's general workflow routing.
 - Use `/superstack Why does a retry send two notifications? Don't edit anything.` when you want Superkit to choose how to investigate. It should explain the cause without editing. Follow with `Now fix it and verify that a retry sends only one notification.` to authorize the fix and its check without repeating `/superstack`.
 - Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/superstack/references/moonshot.md). Superstack does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
 - For a compound task, try `Add the setting to the preferences screen, then check it at a narrow viewport.` in Superstack mode. It selects both implementation and visual verification; you don't need to name the skills.
+
+Moonshot can also be selected without `/superstack` when you ask the main agent to deliver a step-change improvement with an observable target and leave the approach open. Asking for advice, a plan, or an ordinary fix does not trigger it. This selects a method for the task, not a session mode or a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
 
 `/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
 
