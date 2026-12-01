@@ -23,3 +23,11 @@ The playbook files are in the [pinned `poteto-mode/playbooks` directory](https:/
 | `reflection/SKILL.md` | `reflect` and the separation of durable preference, duplicate guidance and structural correction. |
 
 The guidance is rewritten for OMP's skills, permissions, and workflow ownership. It does not redistribute upstream scripts, agents, model setup, or external service integrations. Existing Superkit skills retain their own attribution and licenses.
+
+[Moonshot](references/moonshot.md) draws on the fixed North Star and evidence-led execution of [Likely7/Moonshot-skill at `a5f6d56`](https://github.com/Likely7/Moonshot-skill/blob/a5f6d5612632a0c44af8dd2509ff695431b5a67d/skills/moonshot/SKILL.md) (Copyright © 2026 Likely7, [MIT](https://github.com/Likely7/Moonshot-skill/blob/a5f6d5612632a0c44af8dd2509ff695431b5a67d/LICENSE)). Superstack does not import its required review rounds, project archive, or checkpoint scheme.
+
+## Root cause and fix integrity
+
+- [Debugging](../debugging/SKILL.md) draws on backward tracing in [Superpowers `systematic-debugging` at `22f0b46`](https://github.com/obra/superpowers/blob/22f0b463e7a5e579904dd6211a520321035526f7/skills/systematic-debugging/root-cause-tracing.md) and the causal-chain gate and ownership rethink in [Compound Engineering `ce-debug` at `fee9894`](https://github.com/EveryInc/compound-engineering-plugin/blob/fee989473c030702c76a8e3e9df69f06cf49fb85/skills/ce-debug/SKILL.md).
+- [Programming tests](../programming/references/testing/README.md#check-for-example-only-fixes) draw on input/output relationships in [Predicate `robust-testing` at `4e533f0`](https://github.com/nrdxp/predicate/blob/4e533f0de62ef7dbcd1a2f0eb5dd8b669974c023/skills/robust-testing/SKILL.md) and distinguishing fixture behavior from live configuration in [dzhng `write-tests` at `c363ed3`](https://github.com/dzhng/skills/blob/c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a/skills/implement/write-tests/SKILL.md).
+- [Review work](../review-work/SKILL.md#fix-integrity) draws on the diff-level weakened-check screen in [Addy Osmani's `constraint-driven-development` at `e997ac5`](https://github.com/addyosmani/agent-skills/blob/e997ac5b9a74eab332d5e9793bb38a38c8cfdd74/skills/constraint-driven-development/SKILL.md). These are rewrites of selected methods, not imports of upstream phases, test requirements, or quality-gate scripts.

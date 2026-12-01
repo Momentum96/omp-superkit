@@ -12,6 +12,8 @@ Choose the smallest observation that would fail if the premise were false. For t
 
 State what would disprove the intended behavior. Follow plausible boundary, failure, timing or concurrency paths only where they bear on the named change. Use the smallest permitted probe of the real code or a representative prototype for a design; cite the exact scenario and expected versus observed behavior. For a claimed runtime break, require a reproducible observation, not a plausible story. A design contradiction shown directly by its contract is evidence about the design, not a reproduced product failure.
 
+If the question is whether a fix only hides the symptom or weakened the check, apply [fix integrity](../SKILL.md#fix-integrity) to the named path and reuse relevant proof. That does not activate the full review gate.
+
 Report separately:
 - **Confirmed counterexamples:** the violated contract, causal path, input or invocation, and observed result. Merge duplicates that share a cause.
 - **Ruled-out suspicions:** what the check actually cleared and under which conditions.

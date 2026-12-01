@@ -4,15 +4,16 @@ export const EXECUTION_ORDER = "Run independent reads, searches, and lookups in 
 export const SHELL_STATE = "## OMP shell execution\n\nEach bash call starts in the session working directory. To run elsewhere, put `cd <path> && …` in the same command, quoting the path as needed. Do not rely on a previous `cd`. Sequence bash calls that depend on shell state; overlapping calls do not provide state handoffs. A copy of a busy session shell sees variables, functions and options from the last completed command boundary; changes in the copy do not persist in the original shell.";
 
 export function buildAsyncRules(hasBash, hasTask) {
-  return "Use async by default for finite calls that expose it, and keep working on everything that does not need their pending results."
-    + (hasBash ? " Bash async keeps the command deadline; choose a task-appropriate timeout. Named ready services use the service contract, with no async or timeout parameters." : "")
+  return "Use async by default for finite calls that expose it, and keep working on everything that does not need their pending results. If a short required verification is the only work left, run it synchronously and inspect the result before replying."
+    + (hasBash ? " For that last check omit `async` (or set it to false) and do not set `notify`. Bash async keeps the command deadline; choose a task-appropriate timeout. Named ready services use the service contract, with no async or timeout parameters." : "")
     + (hasTask ? " Use task's advertised asynchronous, synchronous, or BLOCKING agent contract; never spawn a child just to watch another operation." : "");
 }
 
 export function buildPendingResults(hasWait) {
-  return hasWait
+  const delivery = hasWait
     ? "When only pending work remains, follow the native `wait` guidance for this session, including when to end the turn for automatic result delivery."
-    : "When only pending work remains, leave it pending for result delivery by the host or parent and do not declare it complete.";
+    : "When only pending work remains, leave it pending for result delivery by the host or parent.";
+  return `${delivery} A running required check is not a blocker or a completed verification. Wait for its terminal result and inspect it before giving the final answer. If the host requires ending the turn to receive the result, yield without a final report; any user-visible message at that point is a progress update, not delivery.`;
 }
 
 const KIMI_EVAL_ROUTING = "Sort a multi-call step before you write it: put independent reads, searches, symbol lookups, and probes into one `eval` cell together with `parallel(thunks)`, and run edits, side-effecting commands, deploys, approvals, and any call that depends on a result you have not seen yet one at a time, looking at each result before the next.";

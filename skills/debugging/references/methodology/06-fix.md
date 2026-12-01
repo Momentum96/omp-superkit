@@ -1,49 +1,20 @@
 # Phase 6 + 7 — Root Cause Confirmation & Reproduction-Locked Fix
 
-A cause is not "confirmed" until you can toggle the bug by toggling the cause. Every other level of evidence is correlation, and correlation-driven fixes ship bugs.
-
----
-
 ## Phase 6 — Root Cause Confirmation
 
-You are allowed to call the cause "confirmed" only when ALL THREE of these hold:
+Explain the chain from the triggering input or state through the first violated invariant to the observed symptom. Name the owner and cite the relevant code and observations. A direct deterministic trace can settle the mechanism; a correlated runtime value by itself does not. If more than one explanation still fits, predict what should differ and isolate the smallest safe contrast that can distinguish them.
 
-### 1. Captured runtime value matches the hypothesis exactly
+Use a cause-on/cause-off comparison when the chain still has a gap a contrast could resolve. The original failing run and the final passing run can supply the comparison when they isolate the causal change. Don't require a second reproduction or revert a proven fix just to produce another receipt. For intermittent behavior, a single nonfailure isn't proof; use a controlled schedule or bounded comparison if it can settle the uncertainty.
 
-Not "the value looks consistent with" — the value is exactly the value the hypothesis predicted. If your hypothesis was "baseUrl is api.anthropic.com despite ANTHROPIC_BASE_URL being set to a proxy", the captured value is literally `"https://api.anthropic.com"` in the debugger at the moment of the HTTP call.
+Examples of focused contrasts:
 
-### 2. Reproducible
-
-Running the repro a second time yields the same observation. Flaky repros mean you haven't isolated the cause; you've isolated a symptom that sometimes appears when the cause does. Keep investigating.
-
-### 3. Toggle proof (the one most skipped)
-
-**Changing the value** (via debugger assignment, env override, or a speculative one-line patch) **makes the bug disappear — and reverting brings the bug back**.
-
-If you can't toggle the bug by toggling the suspected cause, what you have is a correlation, not a mechanism. A correlation is a strong hypothesis, not a confirmed cause.
-
-Examples of a valid toggle proof:
-
-| Suspected cause | Toggle |
+| Suspected cause | Distinguishing observation |
 |---|---|
-| Env var overrides library default, and the override is wrong | Unset the env var → bug goes away. Reset it → bug comes back. |
-| Async task is not awaited | Add `await` → bug goes away. Remove `await` → bug comes back. |
-| Third-party SDK uses hardcoded URL | Monkey-patch SDK to use env URL → bug goes away. Unpatch → bug comes back. |
-| Race condition on shared state | Add a mutex → bug goes away under load. Remove mutex → bug comes back under load. |
+| Library ignores an endpoint override | Give the override a value distinct from the default and observe which endpoint the real client uses. |
+| Caller reads before an async task completes | Control the completion signal and observe whether the read happens before it. |
+| Two workers can overwrite a shared update | Control the suspected interleaving and observe the lost update at the consumer. |
 
-If you can't construct a toggle proof, you haven't confirmed the cause. Run one more round.
-
-### Update the journal
-
-```markdown
-## Root cause (confirmed <ISO timestamp>)
-- Mechanism: <one paragraph, causal not correlational — the chain from cause to observable symptom>
-- Evidence: <file:line of captured value | path to saved repro | address + register state>
-- Toggle proof: "With <change X>, repro produces <good>. Reverting <change X>, repro produces <bad>."
-- Fix scope: <files and approximate line count>
-```
-
-The "mechanism" field is the acid test. If you can't write the causal chain from cause to observable symptom as one paragraph, you don't yet understand the bug well enough to fix it.
+Put the causal chain, evidence and remaining uncertainty in the existing journal or findings. If further evidence would not distinguish the candidates or is unavailable, report the gap. Don't prescribe an extra round without a new observation to seek.
 
 ---
 
@@ -82,9 +53,9 @@ Confirms: the bug is reproducible at the test-harness level, not just the manual
 
 ### 2. Green — minimum change
 
-Make the test pass with the **smallest change that fully fixes the observed mechanism**.
+Make the test pass with the **smallest change that fully fixes the observed mechanism at its owner**. Check callers or paths that share the faulty decision, not look-alikes elsewhere. If the patch could work only for the reported fixture, use the [programming check for example-only fixes](../../../programming/references/testing/README.md#check-for-example-only-fixes).
 
-A unexpectedly broad diff calls for a scope/mechanism review, not a fixed LOC rule. Fix all of the observed mechanism without unrelated cleanup.
+An unexpectedly broad diff calls for a scope/mechanism review, not a fixed LOC rule. Fix all of the observed mechanism without unrelated cleanup.
 
 Signs you're over-fixing:
 - Adding "just in case" null checks or try/except around other code
@@ -96,15 +67,15 @@ Resist all of these. Fix the bug. Note the surrounding issues for follow-up. Mov
 
 ### 3. Refactor — ONLY AFTER GREEN
 
-Only cleanup directly related to the fix. Do not re-architect.
+Clean up only what the fix makes obsolete. If a broken ownership boundary is itself the cause, correct it as part of the authorized fix, not as cleanup.
 
 If the code around the fix is rough, note it in the journal as a follow-up for the user; do not expand scope here. Refactoring during a bugfix is how one-line fixes turn into hundred-line diffs nobody can review.
 
-### 4. Regression — full suite green
+### 4. Regression — affected checks
 
-Once the fix is ready, run the affected package checks and repository-required gates under the host policy. Capture the pre-fix reproduction first, but do not mandate repeated midflight suite reruns. Existing tests must still pass.
+On final content, use the original reproduction and the smallest checks that cover affected contracts and repository-required gates under the host policy. One run can serve as the causal contrast and regression proof when it demonstrates both. Reuse current passing evidence rather than rerunning it.
 
-If they don't, your "fix" broke something else. Back to Phase 6 with the new failure as evidence — usually it means the mechanism you thought you fixed was load-bearing for some other code path you didn't know about, and the "broken" test is actually pointing at a better understanding of the system.
+If an affected check fails, take the new failure back to Phase 6 as evidence. Determine what assumption or preserved contract it contradicts before editing again.
 
 ### 5. Close the observability gap
 
@@ -118,13 +89,11 @@ This does not soften the artifact rule: every temporary `print` / `dbg!` / `cons
 ### Green phase (<ISO timestamp>)
 Fix: <file:line> — <two-line description of the change>
 Test: <path>::<name> now passes
-Full suite: <N tests, <M failures — should be 0>
+Affected checks: <invocations and outcomes>
 ```
 
 ---
 
 ## The red-green discipline summary
 
-No captured failure → no proof the fix addresses the reported bug. Only proof it doesn't break tests that already existed. Keep the reproduction as a test where the repository keeps tests for this behavior; otherwise the captured before/after run is the proof.
-
-A test written *after* the fix might still pass with the fix reverted. If that's the case, the test doesn't lock the bug — it locks something else. Always verify the test fails without the fix and passes with it. The journal should show both outputs.
+Report an uncaptured pre-fix failure as a limit on the runtime claim, not a reason to rerun the final check. Where a new or changed test is needed, apply the [programming test-proof rule](../../../programming/references/testing/README.md#after-writing-test-your-test); the original red/green evidence counts when it used the same test, inputs and assertions.

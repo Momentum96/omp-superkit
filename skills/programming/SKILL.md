@@ -32,6 +32,8 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 
 **Compare designs when ownership is at stake.** Trace where data is created, who can change it, and who consumes it. When plausible designs put a boundary or mutable state under different owners, sketch their core types, call contracts, and state ownership. Prefer the design with one owner per fact and fewer assumptions for callers. If the same workaround keeps coming back, compare the present shape with one built around the new requirement; that comparison is not permission for a rewrite. A local function change needs no design document. If the request is for a plan or comparison only, leave product files untouched.
 
+**Implement the rule, not the example.** Derive behavior from the actual input, configuration or state that owns it. Don't special-case a fixture, hardcode a result that should vary, duplicate live policy at a caller, or replace a failure with a success-shaped fallback. A documented protocol constant, supported compatibility branch, or validation at the owning boundary is not a shortcut. When a patch could pass only for the reported sample, use the [smallest discriminating check](references/testing/README.md#check-for-example-only-fixes), not a second test suite.
+
 ## Shared axioms
 
 0. **Write only what needs to exist.** Trace the real flow first. Prefer no new code, then reuse code already in the project, the standard library, a native platform feature, or an installed dependency. Otherwise write the minimum; don't abstract a one-off operation. Inspect all relevant callers and fix their shared cause once rather than adding a guard at each caller.
@@ -74,3 +76,5 @@ Use the [code-smell reference](references/code-smells.md) for rationale, measure
 Modified for OMP: the rendered-UI routing adapts [OMO v5.1.83 programming](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/programming/SKILL.md). The compact core and language-reference updates adapt [OMO PR #15043](https://github.com/code-yeongyu/oh-my-openagent/pull/15043) at [`bebc53af`](https://github.com/code-yeongyu/oh-my-openagent/blob/bebc53af3b2d6b988a995f25789f61c92490a36a/packages/shared-skills/skills/programming/SKILL.md). The upstream [Sustainable Use License 1.0 terms](../browser/LICENSE.md) are included in this distribution.
 
 Design comparison, recurring-mistake prevention, and the added structural principles adapt pstack; see [pinned sources and MIT notice](../superstack/ATTRIBUTION.md).
+
+For the example-only test guidance, see [attribution](../superstack/ATTRIBUTION.md#root-cause-and-fix-integrity).

@@ -10,9 +10,9 @@ Start with the reported failure, existing code and logs, and the smallest safe r
 ## Working loop
 
 1. Identify the actual launcher, runtime, inputs and expected behavior. Inspect existing tests and logs before adding instrumentation.
-2. Form competing hypotheses and choose the observation that distinguishes them. Use bounded runtime values, timings, errors and state; code reading alone does not prove a cause.
-3. Run the smallest relevant experiment. Batch independent reads; serialize debuggee mutations. Re-observe process identity and stopped/running state before debugger actions.
-4. When a minimal fix is authorized, change the root cause and use the repository's regression coverage. Capture the failing reproduction before editing, then verify the same scenario and relevant checks after the fix. Never weaken a failing test or suppress errors.
+2. Trace backward from the visible failure to the first wrong value, decision or state transition and the owner of its invariant. State how it produces the symptom. If plausible causes imply different fixes, choose the smallest observation that distinguishes them. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
+3. When the mechanism is still uncertain, run the smallest relevant experiment. Batch independent reads; serialize debuggee mutations. Re-observe process identity and stopped/running state before debugger actions.
+4. When authorized, fix the invariant at its owner and check affected paths that share the mechanism. Capture the failing reproduction before editing when possible, then verify the same scenario and relevant checks after the fix. Don't mask unexplained failures with downstream guards, retries or fallback success. If the cause is outside your control, distinguish a contractually supported, observable mitigation from a root fix.
 5. Remove only owned instrumentation and resources. Report observed evidence, remaining uncertainty and anything that could not be verified. Stop when the requested outcome and checks hold.
 
 Keep a record of temporary files, processes, ports, scoped environment overrides and instrumentation before creating them; preserve requested evidence and verify cleanup. Ordinary code/log inspection and incidental CLI timing probes do not require a separate debug bootstrap, journal file, debugger, specialist tool or phase-reference read.
@@ -20,6 +20,8 @@ Keep a record of temporary files, processes, ports, scoped environment overrides
 ### Test the premise before trying another fix
 
 When different fixes fail the same check and assume the same thing, pause patches. State the shared premise in one sentence and name the actual runtime observation that should differ depending on whether it holds. Run the smallest allowed probe on the failing input; compare the predicted values with what was observed. For example, if two retry fixes both assume the second send comes from the same handler, trace one event ID across both send sites and see which caller made each send. The duplicate count alone cannot tell you that. If the premise is false, follow the first divergence to its owner; if the probe cannot distinguish the cases, report what is still unknown instead of trying another fix based on that premise. This step does not require a debugger or a panel of agents.
+
+If attempts reveal the same bad assumption or split ownership in different callers, reconsider that responsibility or interface rather than stacking patches. Use a new probe only if it can change the next action. Reuse evidence that already proves the causal chain or the fix; if the remaining gap cannot be resolved within scope, report it rather than guessing.
 
 ### Measure a change or audit a claim
 
@@ -69,4 +71,4 @@ Use methodology references when the working loop cannot resolve that specific st
 
 OMP-native adaptation of the debugging workflow and shared specialist guidance, checked 2026-10-08. Runtime and specialist references retain their operational safeguards; the entry provides an immediate working loop and loads detailed guidance only for the operation that needs it.
 
-Shared-premise diagnosis is adapted from pstack's `principle-attack-the-premise`; see [attribution](../superstack/ATTRIBUTION.md).
+Shared-premise diagnosis is adapted from pstack's `principle-attack-the-premise`; see [attribution](../superstack/ATTRIBUTION.md#root-cause-and-fix-integrity) for backward tracing and causal-chain sources.

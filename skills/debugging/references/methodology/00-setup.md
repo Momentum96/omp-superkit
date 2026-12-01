@@ -22,7 +22,7 @@ debug journal fields:
 - Consecutive failed rounds and Oracle Triple synthesis.
 - Artifacts: exact path/process/session, pre-edit bytes or owned hunk, reason, cleanup action, cleanup receipt or evidence retention reason.
 - Timestamped findings: raw value, source file:line/address/command, interpretation, H number.
-- Root mechanism, toggle proof, failing reproduction, minimal fix, final checks, real-surface QA, follow-ups.
+- Root mechanism, causal evidence (toggle only when needed), failing reproduction, minimal fix, final checks, real-surface QA, follow-ups.
 
 Example artifact: src/handler.py - insert breakpoint at observed line; cleanup uses edit to remove only that insertion against current contents. Do not checkout the file. Example listener: task-owned debugpy PID and 127.0.0.1:5678; terminate its debug session and inspect the port owner, never pkill by name.
 

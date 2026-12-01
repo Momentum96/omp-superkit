@@ -9,7 +9,7 @@ Consult [the responsibility boundary](../super-loop/references/omp-contract.md) 
 
 ## Choose the review scope
 
-For a targeted compatibility or blast-radius question, or a request to challenge a design or diff, use [change-risk](references/change-risk.md) without invoking the full gate. Return evidence about the requested safety premise or counterexamples, not an approval or edits. For an explicit completed-work gate, continue below; targeted risk work can inform the gate but cannot replace either lane.
+For a targeted compatibility or blast-radius question, or a request to challenge a design, diff or suspected shortcut, use [change-risk](references/change-risk.md) without invoking the full gate. Return evidence about the requested premise or counterexamples, not an approval or edits. For an explicit completed-work gate, continue below; targeted risk work can inform the gate but cannot replace either lane.
 
 ## Phase 0 - Gather context and bind the scope
 
@@ -87,13 +87,21 @@ Replace the example input artifact with the actual root-owned artifact, never a 
 1. Goal completeness: every explicit and directly implied requirement ACHIEVED/MISSED/PARTIAL with code/artifact evidence; no invented future requirement.
 2. Constraint compliance: every constraint verified, specific violation blocks.
 3. Behavioral correctness: trace the relevant changed scenarios and edge cases supported by concrete risks in the diff and its callers/contracts. Cover applicable empty, boundary, malformed, concurrent and failure paths; inspect races, leaks, off-by-one/null/error/rejection paths where they can occur. Tie coverage to the changed behavior and acceptance criteria, not a fixed scenario count; justify N/A rather than manufacture cases for prose.
-4. Code quality: neighboring patterns, names, error handling, type safety without suppressions, hot-path cost, abstraction level, meaningful tests, public API/change hygiene.
+4. Code quality: neighboring patterns, names, error handling, type safety without suppressions, hot-path cost, abstraction level, meaningful tests, public API/change hygiene. Apply the [fix integrity check](#fix-integrity) to changed behavior and checks.
 5. Security: trust-boundary validation, SQL/XSS/command/path traversal/SSRF, auth, secrets/log exposure, dependencies/lock consistency, unsafe file/network handling relevant to the diff.
 6. Missed context: history, issues, PR decisions, importing callers, docs/config and surrounding contract.
 7. QA evidence audit: every artifact exists, proves its row and matches final inputs; identify uncovered criteria. Implementer claims are unverified until artifacts support them.
 8. Scope: unrequested abstractions/speculation are notes unless they violate a stated constraint or behavior. Do not reject because another approach seems optimal.
 
 The parent normalizes APPROVE only with complete evidence, no blockers and all applicable QA rows verified, supported by the native reviewer assessment. REJECT cites a violated goal/constraint/QA row -> observed failure/missing required artifact -> file:line/artifact -> exact fix. An unresolved tool/output contract is INCONCLUSIVE, not inferred approval. Style preferences and hypothetical future scenarios are notes.
+
+### Fix integrity
+
+Trace a bug fix to the owner of the violated invariant. Flag a downstream guard, retry or fallback when the original failure still reaches an affected caller or is reported as success. Trace a result that should vary back to its real input, configuration or state; distinguish a fixture branch, pinned answer or duplicated policy from a documented constant, intentional compatibility rule or valid boundary check.
+
+Compare the changed tests and thresholds with the original requirement. Flag a new skip, removed assertion, suppression, stub, reduced workload or relaxed threshold when it removes proof of that requirement. A legitimate requirement or test correction can change checks, but the revised check must still reject a relevant violation. Name the requirement, the line or artifact and the counterexample; don't reject based on the shape of a patch alone.
+
+Audit existing proof first. If a material suspicion remains, name only the missing distinction, such as [one input with a different required result](../programming/references/testing/README.md#check-for-example-only-fixes). The gate's root owns real-surface QA; the reviewer does not duplicate it. A source contradiction can establish a contract violation; a suspected runtime failure without proof remains unverified, not an observed failure.
 
 ## Phase 3 - Collect receipts and cleanup
 
@@ -114,3 +122,5 @@ Report overall verdict; root QA outcome and reviewer assessment, confidence only
 ## Source
 
 Ported from the upstream review-work workflow, checked 2026-10-08. Preserves the two lanes, context mining, eight-point audit, fresh leaf reviewer and evidence gate; replaces legacy dispatch tools, assumed HEAD~1 and mandatory worktree teardown with OMP ownership contracts.
+
+For the anti-shortcut review sources, see [attribution](../superstack/ATTRIBUTION.md#root-cause-and-fix-integrity).
