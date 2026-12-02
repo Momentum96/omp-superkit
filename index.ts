@@ -43,6 +43,7 @@ import type { PrewalkApi } from "./prewalk";
 import { registerSuper, superDirective } from "./super";
 import type { SuperApi, SuperContext } from "./super";
 import { registerSuperstackKeyword } from "./superstack-keyword";
+import { registerUpdateCheck, type UpdateCheckApi } from "./update-check";
 
 interface PromptContext extends SuperContext {
   model?: PresetModel & { api: string; baseUrl?: string };
@@ -59,7 +60,7 @@ interface ModelPromptApi {
   on(event: "assistant_message", handler: (event: { message: CodexCompletion }, ctx: PromptContext) => void): void;
 }
 
-type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi;
+type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi & UpdateCheckApi;
 
 function markPreset(prompt: string, subagent: boolean, guidance: string): string {
   const opening = subagent ? "You are a subagent, not the main agent.\n\n" : "";
@@ -72,6 +73,7 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
 export default function ompSuper(pi: ExtensionApi): void {
   pi.setLabel("omp-superkit");
   registerSuper(pi, registerSuperstackKeyword(pi));
+  registerUpdateCheck(pi);
   let originalBehavior: string | undefined;
   let originalHost: string | undefined;
   let options: PresetOptions = { surface: "terminal", toolNames: [] };

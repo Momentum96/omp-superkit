@@ -78,6 +78,8 @@ omp -e ./omp-superkit
 
 ## 更新与测试
 
+OMP 的主交互式 TUI 启动时，Superkit 会在后台查询 [GitHub Releases](https://github.com/dbc-hbin/omp-superkit/releases)。它将最新稳定版本与已安装的 Superkit 版本进行比较；如果有更新，就显示该发布版本的链接。检查结果按 UTC 日期缓存。此过程不会运行 Git、询问用户、安装任何内容或自动更新。使用 `--offline` 启动 OMP，或将 `startup.checkUpdate` 设为 `false`，即可关闭检查和通知。
+
 更新仓库后，从固定版本的子模块重新生成前端参考：
 
 ```bash

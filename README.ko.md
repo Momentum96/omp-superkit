@@ -78,6 +78,8 @@ Eval이 있는 요청에서는 같은 도구가 직접 노출돼 있어도, 단�
 
 ## 업데이트와 테스트
 
+OMP의 메인 대화형 TUI가 시작되면 Superkit은 백그라운드에서 [GitHub Releases](https://github.com/dbc-hbin/omp-superkit/releases)를 확인합니다. 최신 안정 릴리스가 설치된 Superkit 버전보다 새로우면 해당 릴리스 링크를 표시합니다. 확인 결과는 UTC 날짜별로 캐시합니다. Git을 실행하거나, 사용자에게 묻거나, 설치 또는 자동 업데이트를 하지 않습니다. OMP를 `--offline`으로 시작하거나 `startup.checkUpdate`를 `false`로 설정하면 확인과 알림이 모두 꺼집니다.
+
 저장소를 갱신한 뒤 고정된 서브모듈에서 frontend 참조를 다시 생성합니다.
 
 ```bash
