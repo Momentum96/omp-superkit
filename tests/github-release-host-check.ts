@@ -1,6 +1,7 @@
 // Run: OMP_STOCK_BIN=/absolute/path/to/omp bun tests/github-release-host-check.ts
 // Requires stock OMP 19.4.1 and macOS (Bun PTY and sandbox-exec, with no network).
 import { strict as assert } from "node:assert";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -59,14 +60,22 @@ async function check(name: "enabled" | "offline" | "disabled"): Promise<void> {
   });
   let child: Bun.Subprocess | undefined;
   try {
+    // OMP's postmortem cleanup alone has a 10 s deadline plus a stdout drain.
     child = Bun.spawn([
-      ...command, "--no-extensions", "-e", fixture, ...entries, "--cwd", cwd, "--config", config,
+      ...command, "--no-extensions", ...entries, "-e", fixture, "--cwd", cwd, "--config", config,
       "--no-skills", "--no-rules", "--no-title", "--no-session", "--no-lsp", "--no-prewalk",
       ...(name === "offline" ? ["--offline"] : []),
-    // OMP's postmortem cleanup alone has a 10 s deadline plus a stdout drain.
     ], { cwd, terminal, env, timeout: 30000, killSignal: "SIGKILL" });
     assert(await Promise.race([ready.promise.then(() => true), child.exited.then(() => false)]),
       `${name}: stock OMP exited or timed out before rendering the expected startup state`);
+    if (name !== "enabled") {
+      // The marker follows Superkit's session_start. Observe the entire five-second
+      // request budget before shutdown can cancel a check that should never have run.
+      await Promise.race([
+        once(AbortSignal.timeout(5_000), "abort"),
+        child.exited.then(() => { throw new Error(`${name}: OMP exited during the opt-out observation`); }),
+      ]);
+    }
     // End the idle session via OMP's shutdown handler, without submitting editor input.
     writeFileSync(`${trace}.stop`, "shutdown");
     assert.equal(await child.exited, 0, `${name}: OMP must shut down cleanly`);
