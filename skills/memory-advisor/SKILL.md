@@ -5,9 +5,7 @@ description: "Optional read-only memory relevance advisor. Use only when explici
 
 # Memory advisor
 
-Consult [the OMP contract](../super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state details not resolved by current tool schemas and host instructions; reuse it if already read in this session. Read the [relevance contract](references/relevance.md) before evaluating memory relevance. This optional workflow advises the lead, never the user, and never mutates memory, files, project state, prompts, or skills. Its structured task result and narrowly scoped `agent://` message are the only permitted output writes.
-
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+Read the [relevance contract](references/relevance.md) before evaluating memory relevance. This optional workflow advises the lead, never the user, and never mutates memory, files, project state, prompts, or skills. Its structured task result and narrowly scoped `agent://` message are the only permitted output writes.
 
 ## Source and exact native translation
 

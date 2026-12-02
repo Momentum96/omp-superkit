@@ -33,6 +33,12 @@ omp -e ./omp-superkit
 
 [Superstack](skills/superstack/SKILL.md)은 명령 하나만 추가하며, 하위 명령을 따로 늘리지 않습니다. 외부 봇·예약 작업·터널을 자동으로 설정하지 않으며, 모드를 켠다고 도구 설치·커밋·PR 생성·배포·비용 지출이 허용되는 것도 아닙니다.
 
+### 문샷 탐색 에이전트
+
+[Moonshot 절차](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work)는 본선 목표를 바꾸지 않고 별도 [`moonshot-task` 작업자](agents/moonshot-task.md)에게 더 높은 목표를 줄 수 있습니다. 예: `콜드 스타트 개선은 계속해. moonshot-task에는 같은 콜드 캐시 작업 부하에서 첫 정상 프레임 전 런타임 셰이더 번역을 없애라는 목표를 줘. 방법은 정해주지 마.` 탐색자는 맡은 범위에서 OMP가 허용하는 도구로 실험을 구현하고 실행할 수 있습니다. 메인이 채택 여부를 결정하고 검증합니다.
+
+기본값은 OMP의 **SLOW** 역할(`@slow`)입니다. 사용 가능하면 **GPT‑6.2 Astra**를 추천합니다. `/model`의 Roles에서 SLOW에 지정하거나, 한 번만 쓰려면 `--slow`에 사용 중인 제공자의 정확한 모델 선택자를 지정하세요. `moonshot-task`는 별도 슬래시 명령이 아니라 네이티브 `task` 에이전트입니다.
+
 ## 워크플로와 스킬
 
 | 명령 | 용도 | 기본 OMP 키워드 |

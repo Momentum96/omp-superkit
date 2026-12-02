@@ -33,6 +33,12 @@ omp -e ./omp-superkit
 
 [Superstack](skills/superstack/SKILL.md) 只新增一个命令，不引入一套子命令。它不会自动配置外部机器人、定时任务或隧道；启用模式不等于授权安装工具、提交代码、创建 PR、部署或产生费用。
 
+### Moonshot 探索代理
+
+[Moonshot 流程](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work)可以让独立的 [`moonshot-task` 代理](agents/moonshot-task.md)挑战更高的目标，而不改动主任务目标。例如：`继续改善冷启动。让 moonshot-task 探索在同一冷缓存负载下，如何消除第一帧正确画面之前的运行时着色器翻译。不要预设方法。` 探索代理可以在分配范围内使用 OMP 允许的工具实现并运行实验，主代理负责决定是否采用并验证结果。
+
+代理默认使用 OMP 的 **SLOW** 角色（`@slow`）。可用时推荐 **GPT‑6.2 Astra**：在 `/model` 的 Roles 中为 SLOW 指定它，或单次运行时将供应商的准确模型选择器传给 `--slow`。`moonshot-task` 是原生 `task` 代理，不是斜杠命令。
+
 ## 工作流与技能
 
 | 命令 | 用途 | 默认 OMP 关键词 |

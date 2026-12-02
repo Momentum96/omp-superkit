@@ -1,6 +1,6 @@
 {
   "name": "omp-superkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Model-specific prompts, code mode, and native Super Work workflows for Oh My Pi (OMP).",
   "type": "module",
   "repository": {
@@ -29,6 +29,7 @@
     "goal-interruption.ts",
     "goal-evidence.ts",
     "update-check.ts",
+    "agents/",
     "prompts/",
     "skills/",
     "README*.md"

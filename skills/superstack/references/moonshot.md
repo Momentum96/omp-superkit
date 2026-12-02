@@ -8,6 +8,12 @@ Pursue the user's ambitious outcome by doing the authorized work, not by returni
 - Trace the current flow to the constraint most likely to keep the goal out of reach. Start with the smallest authorized change that could move the outcome or distinguish plausible approaches. If a defect is in the way, use [debugging](../../debugging/SKILL.md) to find the first wrong state and fix its owner. A probe may be disposable, but an accepted improvement must work through the real path.
 - If the result disproves the premise, change the premise or approach, not the target. Consider removing work or redesigning the responsible boundary when the evidence points there. Don't layer retries, fixture-specific branches, hardcoded answers, or suppressed failures over a cause; don't make the check easier in place of making the product better. Keep useful in-scope improvements and undo your own failed experiments only when they interfere with the next approach.
 
+## Explore a higher target alongside the main work
+
+When a higher bar could expose a materially different approach, use the native [`moonshot-task` agent](../../../agents/moonshot-task.md) as a separate lane if advertised and permitted. Use the live `task` schema with `agent: "moonshot-task"`; omit model overrides to use the operator's SLOW role. For experiments that write, give the worker an owned checkout or disjoint write scope under project rules. Continue independent main work while it runs. Don't add a lane for routine improvement or when there is no distinct question; if the agent is unavailable, keep the main workflow and report any requested coverage gap.
+
+Give the explorer the most ambitious meaningful target you can state, the unchanged workload and correctness criteria, the observed baseline and current approaches as context, and the authorized limits. Leave the method open. Its stretch target does not replace the user's acceptance target. Bring back the strongest new mechanism, evidence or prototype; the lead chooses what to adopt and verifies it on the real path.
+
 ## Prove what matters, then stop
 
 - Before an extra check, name the decision it can change or the distinct requirement it proves. Use the smallest representative observation. If one run demonstrates the improvement and the relevant preserved behavior, reuse it for both. For a performance target, use [comparable measurement](../../debugging/references/performance-comparison.md) on the same completed work; don't substitute a narrower workload for the requested one.

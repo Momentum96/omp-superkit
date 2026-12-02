@@ -6,9 +6,7 @@ argument-hint: "[--create-new] [--max-depth=N]"
 
 # init-deep
 
-Generate useful root guidance and complexity-scored subdirectory guidance, not a file in every directory. Consult [the OMP contract](../super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state details not resolved by current tool schemas and host instructions; reuse it if already read in this session. Read [scoring and templates](references/knowledge-base.md) and [native node contracts](references/nodes.md) for the corresponding work.
-
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+Generate useful root guidance and complexity-scored subdirectory guidance, not a file in every directory. Read [scoring and templates](references/knowledge-base.md) and [native node contracts](references/nodes.md) for the corresponding work.
 
 ## Exact native translation
 

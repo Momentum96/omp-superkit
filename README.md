@@ -35,6 +35,12 @@ For a single turn, use bare `superstack` inside your prompt, for example `super 
 
 [Superstack](skills/superstack/SKILL.md) adds one command, not a family of subcommands. It doesn't set up external bots, scheduled routines, or tunnels, and enabling it doesn't authorize tool installs, commits, PRs, deployments, or spending.
 
+### Moonshot explorer
+
+Superstack's [Moonshot playbook](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work) can assign a separate [`moonshot-task` agent](agents/moonshot-task.md) a higher target without changing the main goal. For example: `Keep working on faster cold starts. Give moonshot-task the stretch target of eliminating runtime shader translation before the first correct frame with the same cold-cache workload. Leave the method open.` The explorer can build and run experiments in its assigned scope using the tools OMP permits; the lead decides what to adopt and verifies it.
+
+The agent defaults to OMP's **SLOW** role (`@slow`). **GPT‑6.2 Astra** is recommended when available: choose it for SLOW in `/model`'s Roles view, or use `--slow` with your provider's exact model selector for one run. No model or provider is hardcoded. `moonshot-task` is a native `task` agent, not a slash command.
+
 ## Workflows and skills
 
 | Command | Purpose | Default OMP keyword |

@@ -6,9 +6,9 @@ argument-hint: "[planning-request]"
 
 # Hyperplan
 
-Say `HYPERPLAN MODE ENABLED!` once on explicit activation. Consult [the OMP contract](../super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state details not resolved by current tool schemas and host instructions; reuse it if already read in this session. Read [perspectives](references/perspectives.md) and [round contracts](references/rounds.md) before dispatch.
+Say `HYPERPLAN MODE ENABLED!` once on explicit activation. Read [perspectives](references/perspectives.md) and [round contracts](references/rounds.md) before dispatch.
 
-Merely reading this skill does not activate it. Use the shared responsibility boundary for selected model guidance, native modes and permissions; this skill owns the debate evidence and planning handoff.
+Merely reading this skill does not activate it. The [OMP responsibility boundary](../super-loop/references/omp-contract.md) governs native modes and permissions; this skill owns the debate evidence and planning handoff.
 
 This is adversarial filtering, not consensus building. Attack claims ruthlessly; defend with evidence, refine when an attack lands, and concede when wrong. Hostility is directed at reasoning, not people. Simplicity, complete impact analysis, verified evidence, sound architecture, and lateral alternatives must all survive each other's objections. Never drop a perspective merely because an upstream category is unavailable.
 
@@ -20,7 +20,7 @@ Use the exposed native delegation contract; no resident team service is required
 
 Shared goal and constraints go in the exposed task context; each assignment includes required source paths, scope, round number, findings/attacks and receipt fields. The round schemas describe the lead's records. Request matching JSON only when compatible with the child's native completion format; otherwise preserve the raw response and normalize supported fields in the lead.
 
-External claims use `web_search` for discovery and `read` for known static sources. When a round needs rendered, interactive or authorized account evidence, read `skill://browser`; blocked/incomplete sources, archives and platform-specific reading use `skill://ultimate-browsing`. Carry the needed skill/reference paths into every affected fresh child's assignment, including the separate planner only if it must resolve remaining evidence: source question, allowed actions, required browser capability, authorized public/account state, tab ownership and expected citations/captures. Parent policy and Eval handles do not supply child capability; preserve planning permissions and report unavailable evidence.
+External claims use `web_search` for discovery and `read` for known static sources. For rendered, interactive or authorized account evidence, read `skill://browser`; blocked/incomplete sources, archives and platform-specific reading use `skill://ultimate-browsing`. Give each affected fresh child the evidence question, needed references and expected citations or captures; include the separate planner only if it must resolve remaining evidence. For browser assignments follow [delegated page work](../browser/SKILL.md#delegated-page-work) within planning permissions.
 
 The lead is the information broker. Record every returned actual child id against perspective, round, attempt, and resolved identity. Forward bundles in the next wave's task context. Send necessary in-flight clarification only by `write` to `agent://<actual-id>`; children may relay a relevant discovery to the supplied actual lead id through the same channel. Never use `lead`, `skeptic`, or any invented team recipient as a transport address. Messages are not terminal results.
 
@@ -30,7 +30,7 @@ Use a fresh five-child wave for each round so its strict output contract and com
 
 Record the original planning request, scope, constraints and observable desired outcome in a lead-owned ledger with actual ids, pending jobs, rounds, findings, attacks, defenses, unresolved questions and attempts. Preserve existing ledger content; never share concurrent write ownership.
 
-Planning is read-only against project code. In native plan mode, the lead keeps debate state in permitted session-local artifacts and writes the canonical `local://<slug>-plan.md`; children only return findings or proposed content. Outside that mode, use a task-owned artifact location for debate evidence and resolve the planning decision in Step 5 before final-plan creation. Do not change implementation. Requirements questions follow the current host's interaction contract.
+Planning is read-only against project code. Keep debate state in permitted session-local artifacts in native plan mode and a task-owned artifact location otherwise. Requirements questions follow the current host's interaction contract.
 
 ## 1. Round 1: independent analysis
 
@@ -81,16 +81,16 @@ Do not turn the bundle into sequenced implementation tasks. It is planner input,
 
 ## 5. Planning decision and separate planner handoff
 
-Outside native plan mode, present the surviving choices and unresolved gates for the explicit decision to create the formal plan. An absent, dismissed, timed-out, empty or unavailable answer is not approval. Keep `status: awaiting-approval` and the insight bundle until the decision is resolved. Explicit prerequisite planning already authorized by an enclosing execution request needs no additional generic gate. In native plan mode, do not ask permission to create the plan or request plan approval through ask/chat: obtain the planner's proposed content, let the lead write and review the canonical local plan, then submit its slug through [native `propose`](../super-loop/references/omp-contract.md#native-plan-submission).
+Outside native plan mode, present the surviving choices and unresolved gates under [SUPER Plan's approach and approval gate](../super-plan/references/full-workflow.md#grounded-approach-and-approval). Keep the insight bundle while that decision is pending. In native plan mode, collect the planner's text before following [SUPER Plan's native artifact and submission flow](../super-plan/references/full-workflow.md#native-plan-mode-artifacts).
 
 Dispatch a separate planner child, not a debate member, after the applicable planning decision above. Include that decision or native plan-mode status, the complete insight bundle, [SUPER Plan](../super-plan/SKILL.md) path and canonical output identity. In native plan mode or any read-only child assignment, require proposed complete plan text in the native response and no artifact writes; the lead persists it. Otherwise, explicitly assign only permitted plan-artifact writes. Normalize the planner receipt from its actual response as the round contracts specify. The lead handles blocking questions; a child cannot approve its own plan.
 
-The planner owns structure, sequencing, dependencies and task-specific success criteria. Every hard constraint is binding, every mitigation appears in the relevant task, and every unresolved question gates its descendants. Do not re-explore settled evidence unless a contradiction requires it. Outside native plan mode, the approach decision authorizes formal plan creation only. Native execution follows the user's propose selection; external writes, commits, deployment and destructive actions still require their applicable authorization.
+The planner owns structure, sequencing, dependencies and task-specific success criteria. Every hard constraint is binding, every mitigation appears in the relevant task, and every unresolved question gates its descendants. Do not re-explore settled evidence unless a contradiction requires it. External writes, commits, deployment and destructive actions still require their applicable authorization.
 
-Collect its actual id with the same pending-set procedure. Verify the plan covers every surviving constraint and gate against the canonical content, reusing intact authoritative inline content when supplied. In native plan mode the lead writes the accepted proposed text before review and propose submission. If the child returns questions, resolve them before accepting the plan. Do not present an invalid draft as complete.
+Collect its actual id with the same pending-set procedure. Verify the plan covers every surviving constraint and gate against the canonical content, reusing intact authoritative inline content when supplied. Resolve any child questions before accepting the plan; do not present an invalid draft as complete.
 
 ## 6. Delivery and cleanup
 
 Present the validated planner output with provenance: five perspectives, three rounds, separately formalized through SUPER Plan. Preserve the planner's decisions; return reasoning gaps to the planner. The lead remains the artifact writer when child permissions require it.
 
-Finish only when all children are terminal, the pending set is empty, canonical plan content is established, and unresolved questions are either represented as explicit gates or answered. Native plan-mode handoff uses native `propose`. Native finite children need no team deletion; cancellation uses the documented host route and terminal receipt. A blocked capability or exhausted replacement attempt remains visible as blocked; recover only from an explicit user direction that supplies the missing capability, scope, or decision.
+Finish only when all children are terminal, the pending set is empty, canonical plan content is established, and unresolved questions are either represented as explicit gates or answered. Follow the [plan handoff](../super-plan/references/full-workflow.md#handoff). Native finite children need no team deletion; cancellation uses the documented host route and terminal receipt. A blocked capability or exhausted replacement attempt remains visible as blocked; recover only from an explicit user direction that supplies the missing capability, scope, or decision.

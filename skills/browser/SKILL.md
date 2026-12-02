@@ -87,9 +87,11 @@ not a reason to switch engine, account or tool.
 
 ## Delegated page work
 
-A child does not inherit this loaded skill, the lead's SUPER policy, tab handle or authorization.
-Put this skill's actual path or `skill://browser` in the assignment, plus the relevant source URL,
-required account/page state, allowed actions, backend prerequisites and expected evidence.
+A child does not inherit this loaded skill, the lead's SUPER policy, Eval handles or authorization.
+Give it a self-contained assignment: include `skill://browser` or its actual path, the relevant
+source or criterion, operation-specific references, allowed actions, required Eval/browser
+capability and authorized backend/account/page state, tab ownership, and expected evidence
+and cleanup. Follow the child's actual verification permissions.
 If the task actually requires the user's Chrome or Tern session, confirm that access is authorized
 and name the explicit route (`app: "relay"` or `app: "tern"`). For an existing tab or block, use the
 observed `target` and omit `url` when borrowing it; navigation needs separate authorization.

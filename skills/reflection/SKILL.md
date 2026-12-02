@@ -5,9 +5,7 @@ description: "Optional explicit reflection on completed conversation evidence to
 
 # Reflection
 
-Consult [the OMP contract](../super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state details not resolved by current tool schemas and host instructions; reuse it if already read in this session. Read [native memory operations](references/mnemopi.md) before memory maintenance. Run only on explicit reflection activation or an explicitly assigned reflection task. This is a finite review of past evidence, not the primary user's live task, an automatic hook, or a replacement memory service.
-
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+Read [native memory operations](references/mnemopi.md) before memory maintenance. Run only on explicit reflection activation or an explicitly assigned reflection task. This is a finite review of past evidence, not the primary user's live task, an automatic hook, or a replacement memory service.
 
 ## Source and exact native translation
 

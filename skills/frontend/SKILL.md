@@ -21,9 +21,7 @@ it does not exempt product UI or weaken an explicit reference or project audit g
 
 ## OMP runtime and platform boundary
 
-Consult [the OMP contract](skill://super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state details not resolved by current tool schemas and host instructions; reuse it if already read in this session. This port owns its design knowledge locally; never route to disabled design-family skills. Confirm the actual surface before web gates: native SwiftUI/AppKit/UIKit or Android Compose/Views/mixed hosting goes to `references/native/workflow.md` and its platform reference. Native work uses existing native styles and actual app verification, not CSS tokens, DOM, Lighthouse or browser mockups as app proof. Web/React Native/Flutter retain their own toolkits.
-
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+This port owns its design knowledge locally; never route to disabled design-family skills. Confirm the actual surface before web gates: native SwiftUI/AppKit/UIKit or Android Compose/Views/mixed hosting goes to `references/native/workflow.md` and its platform reference. Native work uses existing native styles and actual app verification, not CSS tokens, DOM, Lighthouse or browser mockups as app proof. Web/React Native/Flutter retain their own toolkits.
 
 The state-and-flow brief and visual QA handoff below apply to changed behavior on the real surface, including native UI. They do not bring web-only design, build or audit requirements into a native project.
 
@@ -56,7 +54,7 @@ Before adding decorative badges, stat tiles that do not help a decision, or subt
 
 Before changing a stateful path, describe the expected behavior with one row per reachable state or transition outcome on that path. Include the deciding fact, what the user sees, the next action, requests or effects, what must not show or run, and what ends the state. For each affected transition, name what stays (such as input, selection, focus or scroll) and what clears. Follow `references/perfection/state-and-flow.md` for the table and the applicable cases, including pending and failed reads separately from a confirmed empty result. Keep it beside the screen in `DESIGN.md` section 5 if it is already the implementation contract, or in the change description or existing implementation brief otherwise. Do not create `DESIGN.md` or broaden the design scope just to record the table.
 
-For changed existing UI, load `skill://visual-qa` before editing and capture the scoped baseline when available. Record the missing baseline if unavailable; do not reconstruct it later and call it a before capture. Apply the same visual QA entrypoint to static UI changes without requiring unrelated state or flow cases.
+For existing UI changes, follow [visual QA's pre-change baseline](../visual-qa/SKILL.md#pre-change-baseline-for-existing-ui) before editing. Static changes also need rendered QA, not unrelated state or flow cases.
 
 ## Ground, build floors, detect and WCAG
 

@@ -2,6 +2,8 @@
 
 SUPER workflow skills define specialised deliverables, durable artifact formats and evidence gates. The extension's selected model guidance owns ordinary work style, including investigation, delegation, asynchronous work and verification choices; these skills do not add a generic execution policy. Actual tool schemas, permissions, approvals, explicit native modes, project rules and specialist completion contracts remain binding. For unsupported/custom profiles, use OMP's native fallback guidance. Native keyword connections select execution modes without granting additional permissions or changing workflow ownership.
 
+Consult this reference for native dispatch, result handling or workflow-state questions the live host instructions and schemas do not resolve. Reuse sections already read in the session. This does not replace operation-specific references.
+
 ## Activation and ownership
 
 Use `/super` or one of the `/super-*` commands below. For a direct `/skill:` invocation, use the matching SUPER skill ID. Only an explicit request selects a specialised workflow; reading or discussing one does not. A pointer locates its installed skill, not an additional execution mode.
@@ -77,6 +79,8 @@ See the [OMP 19.2.1 agent URL contract](https://github.com/can1357/oh-my-pi/blob
 
 The installed extension can resume active loop-format or Boulder work owned by the current session. Resume the workflow identified by its brief and linked records: standalone research remains research when it reuses loop-format continuation state. The hook checks pending state, respects terminal/blocked state and stops repeating an unchanged fingerprint. A hook notification is not proof of completion; update state from the actual outcome.
 
+A paused workflow requires current user direction to resume it. A status question, ordinary follow-up such as “keep going,” reminder, or delivered result does not lift its pause.
+
 - `/stop-continuation` stops the extension's automatic continuations for the current session. The journal preserves the stop across compaction and history navigation, and across reopen for saved sessions. The command keeps workflow status, goals, plans, evidence and other sessions intact. It neither aborts an already-admitted turn nor stops workers. Ordinary follow-ups and delivered results do not lift the stop.
 - `/resume-continuation` explicitly lifts that stop. It requests a turn only for eligible, active Boulder or loop-format work owned by this session; if none is eligible it only re-enables future continuation. It does not reopen blocked/terminal work, change a workflow's own paused status, or override `--omo-ulw-continuation-disabled`.
 - In the TUI, the commands use OMP's mode-control API to pause an active native goal created through this session's plain SUPER route and to resume only the same goal this command actually paused. OMP controls native scheduling. If OMP refuses mode control (for example, while busy or when disabled), or the goal is not owned by this session’s SUPER invocation, the native goal is unchanged by the extension: use OMP's `/goal pause` or `/goal resume` separately as appropriate. In RPC use `prompt` for the extension slash commands, not the separate queue-only `steer`/`follow_up` methods. Command notifications use the extension UI channel, which is not available with `--no-ui`. Native goals are independent there: use the `goal` RPC command (`op: "pause"` or `"resume"`) and inspect its result. The extension cannot change an RPC-native goal.
@@ -87,7 +91,7 @@ Load linked references only when their artifact or state contract is needed. Too
 
 ### Waiting for native results
 
-Continue independent work while jobs run. When only results from work you started or a blocking reply remain, follow the current session's native `wait` description. In OMP 19 TUI, end the turn when the host says results or messages resume it. This leaves the work pending; it does not complete the workflow. In other sessions use `wait` as advertised.
+Continue independent work while jobs run. A short last check with no independent work left can run in the foreground. If a required check is already running, inspect its terminal result before delivering. When only results from work you started or a blocking reply remain, follow the current session's native `wait` description. In OMP 19 TUI, end the turn when the host says results or messages resume it; leave the work pending without a final report. In other sessions use `wait` as advertised.
 
 Starting in [OMP 19.3.0](https://github.com/can1357/oh-my-pi/releases/tag/v19.3.0), `omp -p` and `omp --mode json` keep the process alive by default for background jobs started by the run and resume the session with their results. The first answer is not a process-exit signal. For single-shot automation, set `async.printWake: false` and do not pass `--wait-async`, which forces result delivery.
 
