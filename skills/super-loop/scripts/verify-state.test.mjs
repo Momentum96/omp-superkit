@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { snapshot, verify } from "./verify-state.mjs";
 
 const workspace = mkdtempSync(join(tmpdir(), "workflow-snapshot-"));
@@ -18,7 +19,7 @@ try {
 
 // Uses read-only evidence from this repository; no fixture commits or timers.
 const capture = snapshot();
-const artifact = new URL("./verify-state.mjs", import.meta.url).pathname;
+const artifact = fileURLToPath(new URL("./verify-state.mjs", import.meta.url));
 const filesCapture = snapshot(process.cwd(), [artifact]);
 assert.equal(filesCapture.tree, "explicit-files");
 assert.deepEqual(filesCapture.capture_inputs, [artifact]);

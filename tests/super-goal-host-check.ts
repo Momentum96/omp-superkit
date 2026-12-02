@@ -130,7 +130,7 @@ try {
     },
   });
   child = Bun.spawn([
-    "omp", "--no-extensions", "-e", join(repo, "index.ts"), "-e", join(repo, "tests/fixtures/super-goal-provider.ts"),
+    "omp", "--offline", "--no-extensions", "-e", join(repo, "index.ts"), "-e", join(repo, "tests/fixtures/super-goal-provider.ts"),
     "--model", `omo-super-probe/${model}`, "--cwd", cwd, "--session-dir", sessions,
     // Register only the native goal tool so the editor can activate it on entering goal mode.
     "--config", config, "--tools", "goal", "--no-skills", "--no-rules", "--no-title", "--no-lsp", "--no-prewalk",

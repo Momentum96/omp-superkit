@@ -28,6 +28,7 @@
     "goal-continuation.ts",
     "goal-interruption.ts",
     "goal-evidence.ts",
+    "update-check.ts",
     "prompts/",
     "skills/",
     "README*.md"

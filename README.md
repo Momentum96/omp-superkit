@@ -80,6 +80,8 @@ Implementation: [model adaptation](presets.ts), [code mode](code-mode.ts), [sess
 
 ## Updates and tests
 
+When the main interactive OMP TUI starts, Superkit checks [GitHub Releases](https://github.com/dbc-hbin/omp-superkit/releases) in the background. It compares the latest stable release with the installed Superkit version and shows a link if the release is newer. The check is cached for the UTC day. It doesn't run Git, prompt you, install anything, or update itself. Start OMP with `--offline` or set `startup.checkUpdate` to `false` to disable both the check and the notice.
+
 After pulling an update, regenerate frontend references from the pinned submodules:
 
 ```bash
