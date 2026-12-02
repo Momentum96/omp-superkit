@@ -12,10 +12,12 @@ test("plan scaffolding uses doc, preserves existing files and rejects unsafe pat
     mkdirSync(join(cwd, "doc"));
     writeFileSync(join(cwd, "doc/guide.md"), "Existing documentation");
     const options = { slug: "storage", intent: "clear", reviewRequired: true };
-    expect(await scaffold(cwd, { ...options, draftOnly: true })).toEqual([{ relPath: "doc/drafts/storage.md", status: "created" }]);
+    const draftPath = join("doc", "drafts", "storage.md");
+    const planPath = join("doc", "plans", "storage.md");
+    expect(await scaffold(cwd, { ...options, draftOnly: true })).toEqual([{ relPath: draftPath, status: "created" }]);
     expect(existsSync(join(cwd, "doc/plans"))).toBe(false);
     expect(readFileSync(join(cwd, "doc/drafts/storage.md"), "utf8").match(/^plan_path: (.+)$/m)?.[1]).toBe("doc/plans/storage.md");
-    expect(await scaffold(cwd, options)).toEqual([{ relPath: "doc/drafts/storage.md", status: "exists" }, { relPath: "doc/plans/storage.md", status: "created" }]);
+    expect(await scaffold(cwd, options)).toEqual([{ relPath: draftPath, status: "exists" }, { relPath: planPath, status: "created" }]);
     expect((await scaffold(cwd, options)).every(result => result.status === "exists")).toBe(true);
     expect(readFileSync(join(cwd, "doc/guide.md"), "utf8")).toBe("Existing documentation");
     expect(existsSync(join(cwd, ".omo"))).toBe(false);
@@ -23,8 +25,8 @@ test("plan scaffolding uses doc, preserves existing files and rejects unsafe pat
     const cli = Bun.spawnSync(["node", resolve("skills/super-plan/scripts/scaffold-plan.mjs"), "storage", "--stdout", "--review-required"], { cwd });
     expect(cli.exitCode).toBe(0);
     const output = JSON.parse(cli.stdout.toString());
-    expect(output.draft.path).toBe("doc/drafts/storage.md");
-    expect(output.plan.path).toBe("doc/plans/storage.md");
+    expect(output.draft.path).toBe(draftPath);
+    expect(output.plan.path).toBe(planPath);
     rmSync(join(cwd, "doc/plans"), { recursive: true });
     mkdirSync(join(cwd, "outside"));
     symlinkSync(join(cwd, "outside"), join(cwd, "doc/plans"));

@@ -57,7 +57,8 @@ class Host {
 }
 
 const skillDirectory = (name: string) => fileURLToPath(new URL(`./skills/${name}`, import.meta.url));
-const skillBody = (name: string) => readFileSync(join(skillDirectory(name), "SKILL.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+// Git may check SKILL.md out with CRLF (core.autocrlf); tests build their own LF and CRLF envelopes.
+const skillBody = (name: string) => readFileSync(join(skillDirectory(name), "SKILL.md"), "utf8").replaceAll("\r\n", "\n").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
 const expandedSkill = (name: string, args: string, directory = skillDirectory(name)) =>
   `[IMPORTANT: User invoked the "${name}" skill; follow its instructions. Full skill below.]\n\n${skillBody(name)}\n\n---\n\n[Skill directory: ${directory}]\nResolve relative paths in this skill against this directory.${args ? `\n\nUser: ${args}` : ""}`;
 
