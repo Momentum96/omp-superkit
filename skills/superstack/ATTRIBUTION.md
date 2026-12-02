@@ -13,6 +13,7 @@ The playbook files are in the [pinned `poteto-mode/playbooks` directory](https:/
 | `superstack/SKILL.md` and repository template `prompts/superstack.md` | `poteto-mode` and its playbooks, `poteto-help`, `figure-it-out`, `principle-guard-the-context-window`, `principle-never-block-on-the-human`. |
 | `superstack/references/framing.md` | `how`, `why`, `teach`, `in-your-own-words`, `sharpen`, `reframe`. |
 | `superstack/references/compare.md` | `arena`, the Prototype and Eval playbooks, and `principle-exhaust-the-design-space`. |
+| `superstack/references/swarm.md` | [`swarm`](https://github.com/backnotprop/pstack/blob/c81f1bf680803f9e3f0cade6adb62593f43fb61f/skills/swarm/SKILL.md): framing, one fan-out, partitions and races, and one evidence-backed report. OMP supplies dispatch, role and model selection, and lifecycle. |
 | `superstack/references/writing.md` | `unslop`, `technical-writing`, `bro`, `ketchup`, and `show-me-your-work` for concise evidence and handoff. |
 | `superstack/references/skill-authoring.md` | The Authoring a skill playbook and `automate-me`. |
 | `superstack/references/verify-authoring.md` | `create-verification-skill`, `maintain-verification-skill`. |
