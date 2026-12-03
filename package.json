@@ -1,6 +1,6 @@
 {
   "name": "omp-superkit",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Model-specific prompts, code mode, and native Super Work workflows for Oh My Pi (OMP).",
   "type": "module",
   "repository": {
@@ -30,6 +30,7 @@
     "goal-evidence.ts",
     "update-check.ts",
     "agents/",
+    "google-ai-ultra/",
     "prompts/",
     "skills/",
     "README*.md"
