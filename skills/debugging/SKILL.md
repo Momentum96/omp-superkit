@@ -19,9 +19,8 @@ Keep a record of temporary files, processes, ports, scoped environment overrides
 
 ### Test the premise before trying another fix
 
-When different fixes fail the same check and assume the same thing, pause patches. State the shared premise in one sentence and name the actual runtime observation that should differ depending on whether it holds. Run the smallest allowed probe on the failing input; compare the predicted values with what was observed. For example, if two retry fixes both assume the second send comes from the same handler, trace one event ID across both send sites and see which caller made each send. The duplicate count alone cannot tell you that. If the premise is false, follow the first divergence to its owner; if the probe cannot distinguish the cases, report what is still unknown instead of trying another fix based on that premise. This step does not require a debugger or a panel of agents.
+When two different fixes fail the same check and rely on the same premise, stop before the next dependent patch and read [attack-the-premise](skill://attack-the-premise). This also applies when the second failure arrives on a later turn or in a worker's evidence.
 
-If attempts reveal the same bad assumption or split ownership in different callers, reconsider that responsibility or interface rather than stacking patches. Use a new probe only if it can change the next action. Reuse evidence that already proves the causal chain or the fix; if the remaining gap cannot be resolved within scope, report it rather than guessing.
 
 ### Diagnose a recorded trace
 

@@ -28,7 +28,7 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 
 ## Before writing: simplify and choose the shape
 
-**Debloat the proposed change, not the branch.** Define what has to change and what callers must keep. Use the [refactor change ladder](../refactor/SKILL.md#change-ladder) before adding code: drop unnecessary parts of the proposal and remove only code this change makes obsolete. Report unrelated cleanup instead of editing it. For repeated transformations or reproductions, reuse the project's tools or `skill://ast-grep` where they fit; don't create a script by default.
+**Debloat the proposed change, not the branch.** Before editing, apply [subtract-before-you-add](skill://subtract-before-you-add). Report unrelated cleanup instead of editing it. For repeated transformations or reproductions, reuse the project's tools or `skill://ast-grep` where they fit; don't create a script by default.
 
 **Compare designs when ownership is at stake.** Trace where data is created, who can change it, and who consumes it. When plausible designs put a boundary or mutable state under different owners, sketch their core types, call contracts, and state ownership. Prefer the design with one owner per fact and fewer assumptions for callers. If the same workaround keeps coming back, compare the present shape with one built around the new requirement; that comparison is not permission for a rewrite. A local function change needs no design document. If the request is for a plan or comparison only, leave product files untouched.
 
@@ -43,14 +43,15 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 4. **Parse once, at the boundary.** Inside, consume the typed value and trust the contract. Don't revalidate, check for an impossible null, catch an impossible error, or cast or suppress to conceal a missing type contract.
 5. **Make state, failure, and resource lifetimes explicit.** Default to immutable data and treat parameters as inputs. Use typed errors, catch them only where handled or at a top-level boundary, and never swallow them. Release resources by scope; make concurrency structured and cancellable. Configure client timeouts and pool limits, and define schemas for parsed inputs rather than relying on bare defaults.
 6. **Only tests that can fail count.** Reproduce a defect before fixing it when practical. Add a test only where the repository keeps coverage for the behavior and a credible regression would otherwise pass unnoticed. Keep one owner at the strongest real boundary and answer the [authoring gate](references/testing/README.md#before-writing-the-authoring-gate) before adding or reshaping a test. A test red on the unchanged base is a finding; don't delete or weaken it to unblock a run.
-7. **Make retried effects idempotent.** For a state-changing operation that can be retried or resumed, determine what has already taken effect and apply only what remains. Submit the same logical request twice and count the effects at the real consumer, including a retry after a lost acknowledgement if that is possible. Two successful returns alone do not prove the effect happened only once. Do not add an idempotency layer to unrelated operations.
-8. **Separate independent writes before serializing them.** If concurrent workers publish different facts, give them separate keys, files, or state objects and combine the results where they are read. Different fields in one rewritten file still share a write target. Use a single writer or structural serialization only when a shared update is a real invariant.
 
-## Prevent a repeated mistake
+## Decision skills
 
-Find at least two actual instances in relevant history, reviews, or regressions; use one past bad input or change to show what the fix must prevent. Try single ownership or a single supported path first, then types, then a narrow lint rule with a specific correction or an owner test for behavior. Use the existing [testing contract](references/testing/README.md); don't duplicate coverage. Document judgment that remains rather than repeating a rule the code already enforces. Show that the old mistake is rejected and a comparable valid case still works. For a retrospective or proposal only, report the evidence and recommend the enforcement point without editing.
+Read the full applicable skill at the decision, not all of them upfront:
 
-For example, if two import paths accepted an empty recipient list and failed later at dispatch, put the invariant in their shared parser and give dispatch the parsed type. Replay an actual empty-list input and a valid list: the first is rejected at the boundary; the second still delivers through the existing path.
+- Before choosing a recurrence prevention mechanism, read [correct](skill://correct).
+- Before choosing retry, replay, or resume behavior for a state-changing operation, read [make-operations-idempotent](skill://make-operations-idempotent).
+- Before assigning ownership or serializing concurrent writes to the same target, read [separate-before-serializing-shared-state](skill://separate-before-serializing-shared-state).
+- Before editing a public API, stored or wire format, or timing/lifecycle contract whose safety depends on existing consumers, read [blast-radius](skill://review-work/references/change-risk.md). Do not apply it to internal edits with no affected boundary.
 
 ## Code smells
 

@@ -25,26 +25,17 @@ without an unnecessary confirmation step. Ask only when two materially
 different scopes or behaviors remain unresolved.
 
 When safety depends on an assumption about an older consumer, stored or
-serialized data, or execution timing, use the
+serialized data, or execution timing, read the
 [change-risk reference](../review-work/references/change-risk.md). Identify
 what must be true for the change to be safe, trace the actual consumer, and
-separate what it demonstrated from what remains unverified.
+separate what it demonstrated from what remains unverified before editing.
 
-## Change ladder
+## Choose the smallest change
 
-Choose the smallest rung that solves the request:
-
-1. Delete proven dead code or stale routing.
-2. Reuse an existing helper or project pattern.
-3. Simplify the logic in place.
-4. Extract a unit only when it has a real boundary or a second meaningful
-   caller.
-5. Introduce a new abstraction only when the current contract requires
-   multiple implementations.
-
-Keep boundary validation, security checks, error handling, public signatures
-and behavior that is load-bearing. Do not remove a guard merely because it
-looks repetitive.
+Before editing, apply [subtract-before-you-add](skill://subtract-before-you-add).
+Extract a unit only when it has a real boundary or a second meaningful caller.
+Introduce a new abstraction only when the current contract requires multiple
+implementations.
 
 When replacing an internal API, migrate all callers and remove the old path
 in the same change. Do not leave a shim for migrated internal callers.
