@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,6 +19,12 @@ function audit(files: Readonly<Record<string, string>>) {
     rmSync(cwd, { recursive: true, force: true });
   }
 }
+
+beforeAll(() => {
+  // A fresh Go cache builds the source-info helper and its dependencies.
+  // Do that during setup so each test's deadline covers the checker behavior.
+  expect(audit({ "preflight.go": "package worker\n" })).toEqual({ status: 0, diagnostics: [] });
+}, 30_000);
 
 const license = Array.from({ length: 7 }, (_, i) => `// License notice line ${i + 1}\n`).join("");
 const packageBody = `import ("context"; "fmt"; "log")
