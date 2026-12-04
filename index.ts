@@ -24,24 +24,24 @@
  * Cursor blob prompts and providers bypassing onPayload (including command-code-go
  * and GitLab workflow) receive turn-start profiles but cannot refresh them mid-turn.
  * Regression checks: bun test in this directory. Model templates live in
- * prompts/models/; presets.ts assembles them for the active OMP capabilities.
+ * prompts/models/; src/request/presets.ts assembles them for the active OMP capabilities.
  */
-import { codeModeGuidance, type ToolInfo } from "./code-mode";
-import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./host";
-import { adaptOrchestrateNotice, projectHostGuidance } from "./host-guidance";
-import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./payload";
-import type { CodexCompletion } from "./payload";
-import { renderPreset } from "./presets";
+import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
+import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./src/request/host";
+import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
+import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
+import type { CodexCompletion } from "./src/request/payload";
+import { renderPreset } from "./src/request/presets";
 import { GEMINI_ARGON_PRESET, resolvePresetName } from "./prompts/models/catalog.js";
 import { resolveSWEPreset } from "./prompts/models/model-matchers.js";
-import { requestModelId } from "./request-tools";
-import type { PresetModel, PresetOptions } from "./presets";
-import { adaptPrewalkNotice, registerPrewalk } from "./prewalk";
-import type { PrewalkApi } from "./prewalk";
-import { registerSuper, superDirective } from "./super";
-import type { SuperApi, SuperContext } from "./super";
-import { registerSuperstackKeyword } from "./superstack-keyword";
-import { registerUpdateCheck, type UpdateCheckApi } from "./update-check";
+import { requestModelId } from "./src/request/request-tools";
+import type { PresetModel, PresetOptions } from "./src/request/presets";
+import { adaptPrewalkNotice, registerPrewalk } from "./src/workflows/prewalk";
+import type { PrewalkApi } from "./src/workflows/prewalk";
+import { registerSuper, superDirective } from "./src/workflows/super";
+import type { SuperApi, SuperContext } from "./src/workflows/super";
+import { registerSuperstackKeyword } from "./src/workflows/superstack-keyword";
+import { registerUpdateCheck, type UpdateCheckApi } from "./src/update-check";
 
 interface PromptContext extends SuperContext {
   model?: PresetModel & { api: string; baseUrl?: string };

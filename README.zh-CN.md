@@ -64,6 +64,7 @@ omp -e ./omp-superkit
 - **浏览器与桌面：** `/web-browser` 使用 OMP 的原生浏览器 Eval API。桌面操作使用 OMP 原生的 `computer` 接口（`help://eval/computer`）。OMP 自带的 `/browser`、`/computer` 控制保持不变。遇到访问受限的来源、存档或平台内容，请参阅[来源证据](skills/browser/references/source-evidence.md)。
 - **仓库指南：** 使用 OMP 自带的 `/init` 创建根目录的 `AGENTS.md`。更新现有指南前先阅读，并保留用户编写的规则。仅在子目录确有独立规则时添加 `AGENTS.md`，不要重复从上级继承的指南。核对文档中的命令和路径。
 - **会话与记忆：** `/reflection`
+- **pstack 工作技能：** 仍由 `/superstack` 选择[目录](skills/superstack/references/pstack-catalog.md)中的独立工作技能和判断原则，不另设 pstack 模式。
 
 详细说明见 [skills/](skills/)。OMP 会话历史和摘要使用原生 Eval `archive`（`help://eval/archive`）查看。
 
@@ -81,7 +82,7 @@ omp -e ./omp-superkit
 
 **代码模式是面向模型的调用指引，不是沙箱，也不是执行安全边界。**
 
-实现位置：[模型适配](presets.ts)、[代码模式](code-mode.ts)、[会话集成](index.ts)、[原生指令](host-guidance.ts)。
+仓库结构：[扩展入口](index.ts)、[请求处理与模型指引](src/request/)、[SUPER 工作流](src/workflows/)和[独立 Google AI Ultra 扩展](google-ai-ultra/)。OMP 资源位于 `prompts/`、`skills/` 和 `agents/`；`upstream/` 存放固定版本的前端源码和参考文件生成工具。Bun 测试位于 [`tests/unit/`](tests/unit/)，`tests/*-host-check.ts` 用于直接验证 OMP。
 
 ## 更新与测试
 
@@ -96,7 +97,7 @@ bun upstream/materialize-frontend-refs.mjs
 
 GitHub 源码压缩包不包含子模块和生成的参考文件。无需 Git 的部署应复制生成后的完整 `skills/` 目录。初始化和上游更新需要网络；参考生成在本地完成。
 
-所有模型模板（包括 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)）都在 [prompts/models/](prompts/models/) 中直接编辑。[模型路由](prompts/models/model-routing.js) 识别模型别名，[presets.ts](presets.ts) 根据 OMP 的活动工具和会话组合提示。预设不再从 OMO 或 Senpi 下载或生成。
+所有模型模板（包括 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)）都在 [prompts/models/](prompts/models/) 中直接编辑。[模型路由](prompts/models/model-routing.js) 识别模型别名，[presets.ts](src/request/presets.ts) 根据 OMP 的活动工具和会话组合提示。预设不再从 OMO 或 Senpi 下载或生成。
 
 ```bash
 bun run check

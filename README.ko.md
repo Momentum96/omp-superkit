@@ -64,6 +64,7 @@ omp -e ./omp-superkit
 - **브라우저·데스크톱:** `/web-browser`는 OMP의 네이티브 브라우저 Eval API를 사용합니다. 데스크톱 작업에는 OMP의 `computer` 프렐류드(`help://eval/computer`)를 사용합니다. 기본 `/browser`·`/computer` 제어 명령은 그대로입니다. 접근이 막힌 출처, 아카이브, 플랫폼 콘텐츠는 [출처 검증 참고자료](skills/browser/references/source-evidence.md)를 확인하세요.
 - **저장소 지침:** 루트 `AGENTS.md`는 OMP 기본 `/init`으로 생성합니다. 기존 지침을 갱신할 때는 먼저 읽고 사용자가 작성한 규칙을 보존합니다. 하위 `AGENTS.md`는 별도 규칙이 필요한 곳에만 두고 상위 지침을 반복하지 않습니다. 문서에 적은 명령과 경로는 실제로 확인합니다.
 - **세션·메모리:** `/reflection`
+- **pstack 작업 스킬:** 기존 `/superstack`이 [pstack 작업 스킬과 판단 원칙](skills/superstack/references/pstack-catalog.md) 중 필요한 것만 연결합니다. 별도 pstack 모드는 없습니다.
 
 상세 지침은 [skills/](skills/)에서 확인합니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
 
@@ -81,7 +82,7 @@ Eval이 있는 요청에서는 같은 도구가 직접 노출돼 있어도, 단�
 
 **코드모드는 모델의 호출 방식을 유도하는 지침이며 샌드박스나 실행 보안 경계가 아닙니다.**
 
-구현 위치: [모델 보정](presets.ts), [코드모드](code-mode.ts), [세션 통합](index.ts), [native 지침](host-guidance.ts).
+저장소 구조: [확장 진입점](index.ts), [요청 처리 및 모델 지침](src/request/), [SUPER 워크플로](src/workflows/), [독립 Google AI Ultra 확장](google-ai-ultra/). OMP 리소스는 `prompts/`, `skills/`, `agents/`에 있고, `upstream/`은 고정된 프런트엔드 원본과 생성 도구를 담습니다. Bun 테스트는 [`tests/unit/`](tests/unit/)에, 실제 OMP 검증은 `tests/*-host-check.ts`에 있습니다.
 
 ## 업데이트와 테스트
 
@@ -96,7 +97,7 @@ bun upstream/materialize-frontend-refs.mjs
 
 GitHub 소스 압축 파일에는 서브모듈과 생성 참조가 없습니다. Git 없이 배포할 때는 생성이 완료된 `skills/` 트리 전체를 복사합니다. 초기화와 upstream 갱신에는 네트워크가 필요하며, 참조 생성은 로컬에서 수행합니다.
 
-[GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. OMO·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
+[GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](src/request/presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. OMO·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
 
 ```bash
 bun run check

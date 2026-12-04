@@ -5,10 +5,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { taskWorkerSelection } from "../host";
-import { rewriteToolGuidancePayload } from "../payload";
-import { renderPreset } from "../presets";
-import { superDirective } from "../super";
+import { taskWorkerSelection } from "../src/request/host";
+import { rewriteToolGuidancePayload } from "../src/request/payload";
+import { renderPreset } from "../src/request/presets";
+import { superDirective } from "../src/workflows/super";
 import { checkGoogleReadResult, googleStream, readGoogleRequest, type GooglePayload } from "./fixtures/code-mode-google";
 import { bridgeProbe, directProbeNames, geminiAlias, geminiModel, googleProvider, models, mountedProbe, provider, type Observation, type WireTool } from "./fixtures/code-mode-provider";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";

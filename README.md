@@ -66,6 +66,7 @@ Other entry points:
 - **Browser and desktop:** `/web-browser` uses OMP's native browser Eval API. Desktop work uses OMP's native `computer` prelude (`help://eval/computer`). OMP's `/browser` and `/computer` controls remain intact. For blocked sources, archives or platform content, see [source evidence](skills/browser/references/source-evidence.md).
 - **Repository guidance:** Use OMP's `/init` to create a root `AGENTS.md`. When updating existing guidance, read and preserve user-authored rules. Add a nested `AGENTS.md` only where the subtree has distinct rules; don't repeat inherited guidance. Verify the commands and paths you document.
 - **Sessions and memory:** `/reflection`
+- **pstack work skills:** `/superstack` routes to the individual work skills and principles in the [pstack catalog](skills/superstack/references/pstack-catalog.md). It remains the mode entry point.
 
 See [skills/](skills/) for individual instructions. OMP session history and recaps use native Eval `archive` (`help://eval/archive`).
 
@@ -83,7 +84,7 @@ When a request offers Eval, Superkit recommends it for ordinary bridge calls, ev
 
 **Code mode is model-facing guidance, not a sandbox or an execution security boundary.**
 
-Implementation: [model adaptation](presets.ts), [code mode](code-mode.ts), [session integration](index.ts), [native guidance](host-guidance.ts).
+Repository layout: [extension entry](index.ts), [request and model guidance](src/request/), [SUPER workflows](src/workflows/), and the [standalone Google AI Ultra extension](google-ai-ultra/). OMP resources live in `prompts/`, `skills/`, and `agents/`; `upstream/` holds pinned frontend sources and their materializer. Bun tests live in [`tests/unit/`](tests/unit/); `tests/*-host-check.ts` exercise OMP itself.
 
 ## Updates and tests
 
@@ -98,7 +99,7 @@ bun upstream/materialize-frontend-refs.mjs
 
 A GitHub source archive omits submodules and generated references. For deployment without Git, copy the complete materialized `skills/` tree. Initialization and upstream updates need network access; reference generation is local.
 
-Edit model templates directly in [prompts/models/](prompts/models/), including the [GPT‑6.2 Astra/Sol template](prompts/models/gpt-6.2.ts). [Model routing](prompts/models/model-routing.js) handles aliases, and [presets.ts](presets.ts) combines the templates with active OMP tool and session guidance. Presets are no longer fetched or generated from OMO or Senpi.
+Edit model templates directly in [prompts/models/](prompts/models/), including the [GPT‑6.2 Astra/Sol template](prompts/models/gpt-6.2.ts). [Model routing](prompts/models/model-routing.js) handles aliases, and [presets.ts](src/request/presets.ts) combines the templates with active OMP tool and session guidance. Presets are no longer fetched or generated from OMO or Senpi.
 
 ```bash
 bun run check

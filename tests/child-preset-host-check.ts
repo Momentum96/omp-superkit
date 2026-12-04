@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderPreset } from "../presets";
+import { renderPreset } from "../src/request/presets";
 import { assertParentRouting, childModels, parentModel, provider, systemText, type Observation, type Payload } from "./fixtures/child-preset-provider";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 

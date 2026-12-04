@@ -1,9 +1,9 @@
 // Run with: bun tests/super-host-check.ts [--superstack-only | --goal-only] (requires installed omp).
 import { strict as assert } from "node:assert";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { renderPreset } from "../presets";
+import { renderPreset } from "../src/request/presets";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
 const requests: unknown[] = [];
@@ -72,6 +72,17 @@ const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
 const decisionReadId = "superkit_decision_skill_read";
 const moonshotReadProbe = "SUPERSTACK-MOONSHOT-READ";
 const moonshotPath = "skill://superstack/references/moonshot.md";
+const todoProbe = "SUPERKIT-NATIVE-TODO";
+const todoTarget = "Verify the native checklist by exact task text";
+const todoUnrelated = "Verify a different checklist item";
+const todoViewId = "superkit_todo_view";
+const todoCalls = [
+  { id: "superkit_todo_init", name: "todo", args: { op: "init", items: [todoTarget, todoUnrelated] } },
+  { id: "superkit_todo_done", name: "todo", args: { op: "done", task: todoTarget } },
+  { id: todoViewId, name: "todo", args: { op: "view" } },
+  // Finish the probe's own work after the intermediate readback; otherwise OMP resumes it.
+  { id: "superkit_todo_finish", name: "todo", args: { op: "done", task: todoUnrelated } },
+] as const;
 let servingModel = defaultProbeModel;
 const server = Bun.serve({
   hostname: "127.0.0.1", port: 0,
@@ -121,7 +132,8 @@ const server = Bun.serve({
     const readPath = trigger?.endsWith(decisionReadProbe) ? "skill://attack-the-premise"
       : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
       : trigger?.endsWith(moonshotReadProbe) ? moonshotPath : undefined;
-    const probeCall = goalScenario?.calls.find(call => !hasProviderToolResult(body, call.id)) ??
+    const calls = trigger?.endsWith(todoProbe) ? todoCalls : goalScenario?.calls;
+    const probeCall = calls?.find(call => !hasProviderToolResult(body, call.id)) ??
       (readPath && !hasProviderToolResult(body, decisionReadId)
         ? { id: decisionReadId, name: "read", args: { path: readPath } }
         : undefined);
@@ -185,6 +197,7 @@ interface SavedProfile {
   readonly sessionPath?: string;
 }
 interface RunOptions {
+  readonly extensionPath?: string;
   readonly flags?: readonly string[];
   readonly continuation?: "loop" | "run" | "run-blocked" | "run-mixed" | "run-native";
   readonly provider?: string;
@@ -201,7 +214,7 @@ function run(prompts: readonly (string | ControlProbe)[], flags?: string[], cont
 }
 
 async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunOptions = {}): Promise<string[]> {
-  const { flags = [], continuation, provider, model = defaultProbeModel, loadSkills = false, tools, streamingBehavior, saved, forbidDialogs } = options;
+  const { extensionPath = packageRoot, flags = [], continuation, provider, model = defaultProbeModel, loadSkills = false, tools, streamingBehavior, saved, forbidDialogs } = options;
   const offset = requests.length;
   continuationState = undefined;
   scenarioRequests = 0;
@@ -211,7 +224,7 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
   const toolSelection = tools?.join(",") ?? (loadSkills === true ? "read" : "");
   const child = Bun.spawn([
     // rpc-ui binds native tool dialogs. A headless run could hide an unintended ask.
-    "omp", "--mode", forbidDialogs ? "rpc-ui" : "rpc", ...(forbidDialogs || prompts.some(prompt => typeof prompt !== "string") ? [] : ["--no-ui"]), "--no-extensions", "-e", packageRoot,
+    "omp", "--mode", forbidDialogs ? "rpc-ui" : "rpc", ...(forbidDialogs || prompts.some(prompt => typeof prompt !== "string") ? [] : ["--no-ui"]), "--no-extensions", "-e", extensionPath,
     "-e", providerExtension, "--model", `${provider ?? "omo-super-probe"}/${servingModel}`,
     "--cwd", cwd, "--config", saved?.configPath ?? config, "--no-prewalk",
     "--tools", toolSelection, ...(!tools && loadSkills === false ? ["--no-skills"] : []),
@@ -542,6 +555,18 @@ async function checkStackTransport(): Promise<void> {
     stackTurn("SUPERSTACK-DISABLED-FOLLOWUP", false),
   ], { flags: [...flags, "--omo-ulw-workflows-disabled"], loadSkills: "without-reader" });
 
+  const alias = join(root, "superkit-link");
+  symlinkSync(packageRoot, alias, "dir");
+  await runRpc([
+    stackTurn(`/skill:superstack ${nativeArgs}`, false, body => {
+      const text = textByRole(body, "user").join("\n");
+      assert(text.includes(stackBody) && text.includes(`User: ${nativeArgs}`));
+    }),
+    stackTurn("SUPERSTACK-LINKED-FOLLOWUP", true),
+    localTurn("/skill:superstack off"),
+    stackTurn("SUPERSTACK-LINKED-OFF", false),
+  ], { ...options, extensionPath: alias });
+
   const moonshot = readFileSync(join(packageRoot, "skills", "superstack", "references", "moonshot.md"), "utf8").trim();
   await runRpc([{
     type: "prompt", message: `/superstack Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`,
@@ -694,7 +719,7 @@ async function checkSuperstack(): Promise<void> {
   await checkSavedStack();
   await checkStackChild();
   const skill = "subtract-before-you-add";
-  const policy = readFileSync(join(packageRoot, "skills", skill, "SKILL.md"), "utf8")
+  const policy = readFileSync(join(packageRoot, "skills", "principle-subtract-before-you-add", "SKILL.md"), "utf8")
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
   const deliveredPolicies = (prompt: string) =>
     [...prompt.matchAll(/<omp-subtract-before-you-add>\n([\s\S]*?)\n<\/omp-subtract-before-you-add>/g)].map(match => match[1]);
@@ -765,10 +790,27 @@ async function checkDecisionSkills(): Promise<void> {
       },
     },
   ], { flags: ["--offline", "--skills", "review-work"], tools: ["read"] });
+
+  const compatibility = skills.filter(name => name !== "correct");
+  const decisionArgs = "Apply the existing decision procedure to this case.";
+  await runRpc([
+    ...compatibility.map(name => stackTurn(`/skill:${name} ${decisionArgs}`, false, body => {
+      const canonical = `principle-${name}`;
+      const user = textByRole(body, "user").at(-1) ?? "";
+      assert(user.includes(skillBody(canonical)), `explicit ${name} must deliver its procedure without a reader`);
+      assert(user.includes(`[Skill directory: ${realpathSync(join(packageRoot, "skills", canonical))}]`), "relative references must use the canonical skill directory");
+      assert(user.includes(`User: ${decisionArgs}`));
+      assert(!offeredTools(body).some(tool => ["read", "bash", "eval"].includes(tool)));
+    })),
+  ], { flags: ["--offline", "--skills", compatibility.join(",")], loadSkills: "without-reader" });
 }
 
 async function checkStandaloneWorkflows(): Promise<void> {
-  const tasks = { arena: "두 초안을 비교하고 강점을 합쳐줘.", recall: "이 저장 형식 작업은 어디까지 했지?" } as const;
+  const tasks = {
+    arena: "두 초안을 비교하고 강점을 합쳐줘.",
+    recall: "이 저장 형식 작업은 어디까지 했지?",
+    "improve-task-prompt": "/super-plan migrate the database",
+  } as const;
   let ordinaryTools: string[] = [];
   const explicit = Object.entries(tasks).map(([name, task]) =>
     stackTurn(`/skill:${name} ${task}`, false, body => {
@@ -778,15 +820,22 @@ async function checkStandaloneWorkflows(): Promise<void> {
       assert(user.includes(`[Skill directory: ${directory}]`) && user.includes(shipped) && user.includes(task),
         `native invocation must deliver the ${name} body and its argument`);
       assert.deepEqual(offeredTools(body), ordinaryTools, "native skill invocation does not grant tools");
+      assert(!textByRole(body).join("\n").includes("<omp-super-plan-pointer>"), "literal prompt arguments may not route another workflow");
+      assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-ulw-policy>"));
     }));
   await runRpc([
     stackTurn("두 초안을 비교만 해줘. 현재 상태에서 작업을 재개하지 마.", false, body => {
       ordinaryTools = offeredTools(body);
       assert(!textByRole(body, "user").join("\n").includes("[Skill directory:"),
         "ordinary comparison and pause requests must not be rewritten into skill invocations");
+      assert(!/^\s*- improve-task-prompt(?: \(|:)/m.test(textByRole(body, "system", "developer").join("\n")),
+        "the explicit-only skill must not be advertised in an ordinary turn");
     }),
     ...explicit,
-  ], { flags: ["--offline", "--skills", "arena,recall"], loadSkills: "without-reader" });
+    stackTurn("Continue with an unrelated explanation.", false, body => {
+      assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-ulw-policy>"), "a rewrite must not arm later turns");
+    }),
+  ], { flags: ["--offline", "--skills", Object.keys(tasks).join(",")], loadSkills: "without-reader" });
 }
 
 async function checkModelGoalInterruptions(): Promise<void> {
@@ -927,7 +976,7 @@ async function checkExistingSuper(): Promise<void> {
       }
       assert.equal(sources.get("computer"), "builtin", "OMP's native /computer command must remain available");
       assert.equal(sources.get("init"), "file", "OMP's stock /init prompt must remain available");
-      for (const name of ["ulw", "ultrawork", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw", "hyperplan", "memory-advisor", "ultimate-browsing", "computer-use", "coding-agent-sessions", "ast-grep", "lsp-setup", "init-deep"]) {
+      for (const name of ["ulw", "ultrawork", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw", "hyperplan", "memory-advisor", "ultimate-browsing", "computer-use", "coding-agent-sessions", "ast-grep", "lsp-setup", "init-deep", "poteto-mode", "poteto-help", "setup-pstack"]) {
         assert(!names.has(name), `retired command must not be discoverable: /${name}`);
         assert(!names.has(`skill:${name}`), `retired skill must not be discoverable: /skill:${name}`);
       }
@@ -936,7 +985,10 @@ async function checkExistingSuper(): Promise<void> {
   ], { loadSkills: true });
   for (const entry of readdirSync(join(packageRoot, "skills"), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    assert(new RegExp(`^\\s*- ${entry.name}(?: \\(|:)`, "m").test(catalog), `package skill must be advertised: ${entry.name}`);
+    const frontmatter = readFileSync(join(packageRoot, "skills", entry.name, "SKILL.md"), "utf8").split(/^---$/m)[1];
+    const explicitOnly = /^disable-model-invocation: true$/m.test(frontmatter ?? "");
+    const advertised = new RegExp(`^\\s*- ${entry.name}(?: \\(|:)`, "m").test(catalog);
+    assert.equal(advertised, !explicitOnly, `package skill catalog visibility: ${entry.name}`);
   }
   for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "refactor"]) {
     const command = name === "browser" ? "web-browser" : name;
@@ -1124,17 +1176,29 @@ async function checkExistingSuper(): Promise<void> {
     assert("description" in spec && typeof spec.description === "string", `${name} must have a native description`);
     return { description: spec.description, parameters: "parameters" in spec ? spec.parameters : undefined };
   };
-  // Activating eval moves task and todo into its catalog, so check the direct
-  // wire contract in a request that does not have eval.
-  const [toolPrompt] = await run(["inspect the direct task and todo contracts"], [], undefined, undefined, "gpt-6.1-sol", false, ["task", "wait", "todo", "bash"]);
-  const directRequest = requests.at(-1);
-  const { description: todoDescription } = definition(directRequest, "todo");
+  // Without eval, drive the native todo directly instead of pinning help text.
+  const todoOffset = requests.length;
+  const [toolPrompt] = await runRpc([{
+    type: "prompt", message: `Verify the direct task and todo contracts. ${todoProbe}`,
+    requests: todoCalls.length + 1, inspect: (_bodies, receipts) => {
+      assert.deepEqual(receipts.map(({ toolName, toolCallId, isError }) => [toolName, toolCallId, isError]),
+        todoCalls.map(({ name, id }) => [name, id, false]));
+      const view = receipts.find(receipt => receipt.toolCallId === todoViewId)?.result;
+      assert(typeof view === "object" && view !== null && "details" in view);
+      const details = view.details;
+      assert(typeof details === "object" && details !== null && "phases" in details && Array.isArray(details.phases));
+      const items = details.phases.flatMap((phase: unknown) => {
+        assert(typeof phase === "object" && phase !== null && "tasks" in phase && Array.isArray(phase.tasks));
+        return phase.tasks;
+      });
+      assert.deepEqual(items, [
+        { content: todoTarget, status: "completed" },
+        { content: todoUnrelated, status: "in_progress" },
+      ], "native todo must complete exactly the requested entry");
+    },
+  }], { tools: ["task", "wait", "todo", "bash"] });
+  const directRequest = requests[todoOffset];
   assert(toolPrompt.includes("Never make a todo-only turn: emit todo in the same response as the next real tool call."));
-  assert(!todoDescription.includes("`todo` NEVER takes a turn of its own:"));
-  assert(todoDescription.includes("`init` beside the first read or action"));
-  assert(todoDescription.includes("`done`/`start` beside the next action or check"));
-  assert(todoDescription.includes("Tasks identified by verbatim content"));
-  assert(todoDescription.includes("Before work, init for 3+ steps"));
   const { description: taskDescription, parameters: taskParameters } = definition(directRequest, "task");
   assert(taskDescription.includes("Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria."));
   assert(taskDescription.includes("Supply the diff, affected contracts and existing QA evidence."));

@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { taskWorkerSelection } from "../../host";
+import { taskWorkerSelection } from "../../src/request/host";
 import installPreset from "../../index";
 
 export const provider = "omo-child-preset-probe";
