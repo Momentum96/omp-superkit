@@ -64,6 +64,10 @@ test("native todo deduplication keeps every mechanism and requires complete acti
 	expect(profile).toMatch(/Never make a todo-only turn: (?:send|emit) todo in the same response as the next real tool call\./);
 	for (const description of [nativeTodo, parallelAdapted]) {
 		expect(adaptToolGuidance("todo", description, profile)).toBe(expected);
+		for (const id of ["claude-haiku-5.5", "deepseek-v4-pro"]) {
+			const active = renderPreset({ id }, { surface: "app", toolNames: ["todo"] });
+			expect(adaptToolGuidance("todo", description, active?.prompt ?? "")).toBe(expected);
+		}
 		for (const verb of ["send", "emit"]) {
 			expect(adaptToolGuidance("todo", description, `Never make a todo-only turn: ${verb} todo in the same response as the next real tool call.`)).toBe(expected);
 		}
@@ -179,7 +183,7 @@ test("task routing adaptation preserves transport structure, schemas, unrelated 
 
 test("Antigravity aliases adapt task routing while preserving native bash guidance and custom content", () => {
 	const taskDescription = "Read-only research MUST use `scout` only when files unknown.";
-	const bashDescription = "Persistent bash 5.3.";
+	const bashDescription = "Persistent bash 5.3.\nEach call starts in the session cwd with `set -e` off; `pty` = interactive.";
 	const schema = { type: "object", description: taskDescription, properties: { command: { type: "string", description: bashDescription } } };
 	const task = { name: "invoke_subagent", description: taskDescription, parameters: schema };
 	const bash = { name: "run_command", description: bashDescription, parameters: schema };
@@ -196,18 +200,21 @@ test("Antigravity aliases adapt task routing while preserving native bash guidan
 	};
 	const snapshot = structuredClone(payload);
 	const changedTask = { ...task, description: adaptResearchRouting(taskDescription) };
-	const changedBash = { ...bash, description: adaptToolGuidance("bash", bashDescription, profile) };
+	const changedBash = { ...bash, description: "Persistent bash 5.3.\nRuns with `set -e` off; `pty` = interactive." };
 	expect(changedTask.description).not.toBe(taskDescription);
-	expect(changedBash.description).toBe(bashDescription);
-	const result = rewriteToolGuidancePayload(payload, "antigravity-cli", profile, enabled);
+	expect(adaptToolGuidance("bash", bashDescription, "")).toBe(bashDescription);
+	const result = rewriteToolGuidancePayload(payload, "antigravity-cli", profile, { enabled });
 	expect(result).toEqual({
 		...payload,
 		request: { ...payload.request, tools: [{ functionDeclarations: [changedTask, changedBash, customTask, customBash, unknown] }] },
 	});
 	expect(payload).toEqual(snapshot);
-	expect(rewriteToolGuidancePayload(result, "antigravity-cli", profile, enabled)).toBe(result);
-	expect(rewriteToolGuidancePayload(payload, "google-gemini-cli", profile, enabled)).toBe(payload);
-	expect(rewriteToolGuidancePayload(payload, "antigravity-cli", profile, [...enabled, { name: "invoke_subagent" }])).toBe(payload);
+	expect(rewriteToolGuidancePayload(result, "antigravity-cli", profile, { enabled })).toBe(result);
+	expect(rewriteToolGuidancePayload(payload, "google-gemini-cli", profile, { enabled })).toBe(payload);
+	expect(rewriteToolGuidancePayload(payload, "antigravity-cli", profile, { enabled: [...enabled, { name: "invoke_subagent" }] })).toEqual({
+		...payload,
+		request: { ...payload.request, tools: [{ functionDeclarations: [task, changedBash, customTask, customBash, unknown] }] },
+	});
 });
 
 test("Anthropic alias metadata matches unprefixed guidance without touching wire names or schemas", () => {
@@ -227,10 +234,10 @@ test("Anthropic alias metadata matches unprefixed guidance without touching wire
 		? adaptResearchRouting(tool.description) : adaptToolGuidance(tool.name, tool.description, profile) }));
 	expect(rewriteToolGuidancePayload(apiKey, "anthropic-messages", profile)).toEqual({ tools: adapted });
 	const expected = { tools: adapted.map(tool => ({ ...tool, name: `_${tool.name}` })) };
-	const result = rewriteToolGuidancePayload(prefixed, "anthropic-messages", profile, tools);
+	const result = rewriteToolGuidancePayload(prefixed, "anthropic-messages", profile, { enabled: tools });
 	expect(result).toEqual(expected);
-	expect(rewriteToolGuidancePayload(result, "anthropic-messages", profile, tools)).toBe(result);
-	expect(rewriteToolGuidancePayload(prefixed, "anthropic-messages", profile, prefixed.tools)).toBe(prefixed);
+	expect(rewriteToolGuidancePayload(result, "anthropic-messages", profile, { enabled: tools })).toBe(result);
+	expect(rewriteToolGuidancePayload(prefixed, "anthropic-messages", profile, { enabled: prefixed.tools })).toBe(prefixed);
 });
 
 const devinPresetPayload = {

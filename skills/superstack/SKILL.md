@@ -7,23 +7,15 @@ description: "Explicit Superstack mode: route each user goal to the smallest app
 
 This is the full `skill://superstack` policy. Its required read is satisfied; do not reopen it.
 
-The host enables this mode on `/superstack`, leading bare `superstack`, or a recognized native `/skill:superstack` invocation. With no task, only enable the mode. It stays on in this session branch until the sole argument is `off`. A standalone lowercase `superstack` inside a user prompt, such as `super superstack orchestrate …`, instead applies this policy for that turn only when OMP magic keywords are enabled. Quoted text, code and skill reads do not activate it. Superstack is independent of SUPER. It creates no goal and never changes continuation or pause state. It does not carry into a new session or a child assignment.
+## Route the request
 
-## Route and do the work
+Route the current identifiable request by its outcome and constraints. Reuse relevant context, but don't invent an objective after resume. Superstack selects a method; it doesn't create a goal, change continuation, resume paused work, or turn a status or mode-only request into work.
 
-1. **Identify the result.** From the current request and relevant conversation, identify the goal, target, constraints, and what the recipient can observe when it is done. Distinguish an answer, a change, a recommendation, and a reusable artifact. Preserve explicit limits such as “only explain,” “no edits,” “don't send,” and exact output formats. Restate the intent only when asked or when it helps resolve a material ambiguity.
-2. **Select by outcome, not keywords.** Use the matching playbook below. An explicitly selected skill takes precedence for its part of the turn; still fulfill any separately requested outcomes. Resolve only applicable skills and references from their installed locations (`skill://superstack/references/...` for this skill's references). Apply them directly; never synthesize or resubmit a slash command to invoke a method. For compound work, use the user-specified order if given, otherwise order by dependency; reuse evidence. Delegate distinct independent work only when useful and permitted by the host; same-input candidates are a comparison, not a division of labor.
-3. **Deliver and stop.** Do the authorized work rather than naming a route. Return the answer, patch, comparison, or other requested artifact with the observations that establish it. Distinguish measured or inspected results from inferences, and say what was blocked or not run. Cut filler, repetition and unsupported claims in your own prose by default, preserving quotations, caveats and exact or machine-readable formats; load [writing](references/writing.md) only when detailed guidance is useful, and keep this prose pass separate from explicitly requested code or diff cleanup. Use the existing owner for evidence and cleanup; an ordinary task does not need a new ledger. For later requests, route again: “then fix it” uses the established symptom and input but newly authorizes the scoped fix; “new task” does not inherit the old target or permissions. Use the conversation or native summary on recovery. If a write target still cannot be identified, don't guess.
-
-Before any code edit on any playbook route, apply [subtract-before-you-add](skill://subtract-before-you-add). Use the supplied policy body if it is already in context; otherwise read the installed skill before writing. Diagnosis and planning-only work remain read-only.
-
-Use the common decision-skill routes wherever their conditions arise. Recheck at the next decision after a failure, correction, or handoff; the original playbook selection is not a substitute for a fresh read. Name each applied principle and the choice it changed or confirmed in the reply or existing handoff.
-
-When delegating independent slices for required coverage, name each slice's input and proof in its assignment. Consolidate the terminal results against that coverage; a missing or unverified required slice never counts as a pass.
-
-For each implementation item, choose the smallest check that demonstrates its requested behavior. Once it passes, move to the next unfinished item or deliver the result. Add a case only to cover a requirement or to settle a specific open implementation choice whose answer depends on the result. Rerun a passing check only if a relevant change or new evidence calls it into question.
-
-Follow the live host's [waiting contract](../super-loop/references/omp-contract.md#waiting-for-native-results) for required checks.
+- Follow an explicitly chosen workflow first. Otherwise select only the matching installed skills and references; use them directly, without resubmitting slash commands. Explain, diagnose, or recommend without edits unless a change was requested.
+- For an explicit Moonshot or an execution request for a measurable step change with an open method, read `skill://superstack/references/moonshot.md`. Keep the target fixed, change the approach on evidence, and measure the real outcome. Don't select it for ideas, a plan, an explanation, or an ordinary fix.
+- For ordinary changes, use the matching domain skill (e.g. debugging or refactor) and apply `skill://subtract-before-you-add` before edits unless already supplied. Recheck the common decision-skill routes after a failure, correction, or handoff.
+- For independent candidates or evals, use `skill://superstack/references/compare.md`. Comparison alone is not Arena. Use `skill://superstack/references/swarm.md` for a requested parallel batch and `skill://superstack/references/pr-verification.md` for PR review or shipping. Consult the detailed table in `skill://superstack` only if a route is still unclear and its body isn't already supplied.
+- Honor the user's order, otherwise follow dependencies. Delegate only distinct useful work under the live host contract; specify each slice's input and proof. Wait for required results and don't count a missing slice as a pass. Use the smallest real check for each outcome, reuse passing evidence, and deliver observed results and limits.
 
 ## Pick the playbook
 

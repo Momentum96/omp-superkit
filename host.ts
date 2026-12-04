@@ -17,10 +17,10 @@ export const taskWorkerSelection = "When the host permits delegation, use its na
   + " When the live schema exposes `tasks[]`, put compatible independent items in one batch even when their roles differ. Otherwise use the advertised single-item schema. Do not split work just to use `sonic`, and keep the host's permissions and scheduling rules.";
 
 /** Adapt known upstream routing rules, not task permissions or model assignments. */
-export function adaptResearchRouting(text: string): string {
+export function adaptResearchRouting(text: string, workerSelectionInSystem = false): string {
   // Role selection supplements native task inputs and advertised agent contracts.
   const routing = "Keep focused or tightly coupled work inline; delegate independent tracks when benefits exceed briefing, coordination and verification costs. Never bypass advertised role, output, tool or model contracts."
-    + "\n\n" + taskWorkerSelection
+    + (workerSelectionInSystem ? "" : "\n\n" + taskWorkerSelection)
     + "\n- `scout`: bounded read-only code/source discovery with cited evidence, not causal diagnosis or design conclusions. For external research, specify the library/version, prefer official sources, and require source links. Known-file lookups stay inline; fixed extraction belongs to sonic."
     + "\n- Brief for `sonic`: Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria. Return ambiguous or out-of-rule cases with evidence, not guesses. No autonomous diagnosis/design or assumed helper spawning."
     + "\n- Keep investigation with its dependent edits in the same assignment. Use an explicit no-edit scope for advisory reasoning or plan analysis."

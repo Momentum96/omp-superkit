@@ -98,8 +98,7 @@ GitHub 源码压缩包不包含子模块和生成的参考文件。无需 Git �
 所有模型模板（包括 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)）都在 [prompts/models/](prompts/models/) 中直接编辑。[模型路由](prompts/models/model-routing.js) 识别模型别名，[presets.ts](presets.ts) 根据 OMP 的活动工具和会话组合提示。预设不再从 OMO 或 Senpi 下载或生成。
 
 ```bash
-bun test
-bun run typecheck
+bun run check
 bun run test:host
 ```
 

@@ -11,8 +11,8 @@ function audit(files: Readonly<Record<string, string>>) {
     for (const [file, text] of Object.entries(files)) writeFileSync(join(cwd, file), text);
     const result = Bun.spawnSync(["bash", checker, ...Object.keys(files)], { cwd });
     const diagnostics = Array.from(
-      result.stderr.toString().matchAll(/^::(error|warning) file=([^,]+),line=\d+::\[([\w-]+)\](?: (\d+) pure LOC)?/gm),
-      ([, severity, file, rule, loc]) => ({ severity, file, rule, loc }),
+      result.stderr.toString().matchAll(/^::(error|warning) file=([^,]+),line=(\d+)::\[([\w-]+)\](?: (\d+) pure LOC)?/gm),
+      ([, severity, file, line, rule, loc]) => ({ severity, file, line: Number(line), rule, loc }),
     ).sort((left, right) => left.rule.localeCompare(right.rule));
     return { status: result.exitCode, diagnostics };
   } finally {
@@ -41,7 +41,7 @@ test("only library source triggers package rules after a license and package-lik
   expect(audit(files)).toEqual({
     status: 1,
     diagnostics: ["ctx-background-in-lib", "fmt-print-in-lib", "log-fatal-in-lib", "panic-in-lib"]
-      .map((rule) => ({ severity: "error", file: "worker.go", rule, loc: undefined })),
+      .map((rule, index) => ({ severity: "error", file: "worker.go", line: 14 + index, rule, loc: undefined })),
   });
 });
 
@@ -72,7 +72,7 @@ test.each([
 ] as const)("Go checker %s", (_description, { source, status, severity, rule, loc }) => {
   expect(audit({ "data.go": source })).toEqual({
     status,
-    diagnostics: [{ severity, file: "data.go", rule, loc }],
+    diagnostics: [{ severity, file: "data.go", line: 1, rule, loc }],
   });
 });
 
@@ -83,4 +83,30 @@ test("generated suffix and header exclusions skip otherwise failing Go files", (
   };
 
   expect(audit(files)).toEqual({ status: 0, diagnostics: [] });
+});
+
+test("only a real line directive with a reason exempts its physical line", () => {
+  const source = [
+    "package worker",
+    "func work() {",
+    "//line renamed.go:100",
+    '  panic("// no-excuse-ok: quoted text")',
+    '  _ = `// no-excuse-ok: raw text`; panic("raw")',
+    '  /* // no-excuse-ok: block comment */ panic("block")',
+    '  panic("empty") // no-excuse-ok:',
+    '  panic("blank") // no-excuse-ok: \t\u00a0',
+    '  panic("not a directive") // note // no-excuse-ok: mentioned',
+    '  _ = "//"; panic("allowed") //no-excuse-ok: deliberate',
+    '  _ = "한글"; panic("report") // ordinary comment',
+    "  // no-excuse-ok: this line only",
+    '  panic("next line")',
+    "}",
+  ].join("\r\n");
+
+  expect(audit({ "worker.go": source })).toEqual({
+    status: 1,
+    diagnostics: [4, 5, 6, 7, 8, 9, 11, 13].map((line) => ({
+      severity: "error", file: "worker.go", line, rule: "panic-in-lib", loc: undefined,
+    })),
+  });
 });

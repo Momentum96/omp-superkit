@@ -64,7 +64,7 @@ When delegating test-writing, hand the child the behavior the test must distingu
 
 ## After writing: test your test
 
-Before the PR, run `bun run $SKILL_DIR/scripts/typescript/check-test-junk.ts <test files>` for the classes a regex can see (source grep, prose pin, fixed sleep, `.only`/`.skip`, self-comparison, lower bound).
+Run the project's test lint or `bun run "$SKILL_DIR/scripts/typescript/check-test-junk.ts" <test files>`. Its findings are syntactic; use the authoring gate above to decide whether a test actually protects behavior.
 
 For each new or reshaped test, reuse the actual regression as proof if the same test, inputs and assertions failed on the unfixed owner for the intended reason and passed after the fix. Do not recreate that failure with a mutation. A different reproduction, a setup error or a passing run alone does not prove this test. Without that red/green pair:
 

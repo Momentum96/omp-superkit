@@ -314,16 +314,16 @@ export function requestToolView(payload: unknown, api: string, enabled: readonly
 }
 
 /** Change known native guidance only; schemas, execution and custom tools stay intact. */
-export function rewriteToolGuidancePayload(payload: unknown, api: string, profile: string, enabled: readonly ToolInfo[] = []): unknown {
+export function rewriteToolGuidancePayload(payload: unknown, api: string, profile: string, options: { readonly enabled?: readonly ToolInfo[]; readonly workerSelectionInSystem?: boolean } = {}): unknown {
 	const root = payloadObject(payload);
 	const layout = root && requestLayout(root, api);
 	// Leave Devin's protobuf declarations and Kiro's native tool declarations intact.
 	if (!root || !layout || layout.kind === "devin" || layout.kind === "kiro") return payload;
-	const resolve = wireNames(layout, api, wireTools(layout), enabled);
+	const resolve = wireNames(layout, api, wireTools(layout), options.enabled ?? []);
 	const next = visitTools(layout, definition => {
 		const name = resolve(definition.name);
 		if (!guidanceNames.has(name) || typeof definition.description !== "string") return definition;
-		const description = name === "task" ? adaptResearchRouting(definition.description)
+		const description = name === "task" ? adaptResearchRouting(definition.description, options.workerSelectionInSystem)
 			: adaptToolGuidance(name, definition.description, profile);
 		return description === definition.description ? definition : { ...definition, description };
 	});

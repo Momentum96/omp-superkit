@@ -100,8 +100,7 @@ A GitHub source archive omits submodules and generated references. For deploymen
 Edit model templates directly in [prompts/models/](prompts/models/), including the [GPT‑6.2 Astra/Sol template](prompts/models/gpt-6.2.ts). [Model routing](prompts/models/model-routing.js) handles aliases, and [presets.ts](presets.ts) combines the templates with active OMP tool and session guidance. Presets are no longer fetched or generated from OMO or Senpi.
 
 ```bash
-bun test
-bun run typecheck
+bun run check
 bun run test:host
 ```
 

@@ -131,9 +131,13 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
   }
 
   const instruction = (modeControl: boolean, user: Message | undefined): Message => {
-    const text = modeControl
-      ? "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work."
-      : `<${policyTag}>\nSuperstack is active on this branch. Apply the routing below to the current identifiable user request; do not guess an objective after resume. Resolve relative references from ${directory}.\n\n${skill.body()}\n</${policyTag}>`;
+    let text = "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
+    if (!modeControl) {
+      // The native skill and automatic routing share the same opening section.
+      const route = /^## Route the request\r?\n([\s\S]+?)(?=^## )/m.exec(skill.body())?.[1].trim();
+      if (!route) throw new Error(`${skill.path}: missing Superstack routing section`);
+      text = `<${policyTag}>\n${route}\n</${policyTag}>`;
+    }
     return { role: "developer", attribution: "agent", timestamp: user?.timestamp ?? 0, content: [{ type: "text", text }] };
   };
 

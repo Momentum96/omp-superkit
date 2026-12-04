@@ -87,9 +87,12 @@ export function adaptToolGuidance(name: string, text: string, profile: string): 
   if (name === "eval" && text.startsWith("One cell per call;")) {
     return text.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver.");
   }
+  if (name === "bash" && profile.includes("Each bash call starts in the session working directory.")) {
+    return text.replace(/^(Persistent bash [^\r\n]+\r?\n)Each call starts in the session cwd with /, "$1Runs with ");
+  }
   if (name === "todo" && text.startsWith("`todo` NEVER takes a turn of its own:")) {
     text = text.replace(" (parallel tool calls)", "");
-    if (/Never make a todo-only turn: (?:send|emit) todo in the same response as the next real tool call\./.test(profile)) {
+    if (/Never make a todo-only turn: (?:(?:send|emit) todo in the same response as the next real tool call|pair the update with the next real action)\.|Pair todo updates with the next real action, not a todo-only turn\./.test(profile)) {
       text = text.replace(/^`todo` NEVER takes a turn of its own: emit it in the same response as your next real tool call, (`init` beside the first read or action, `done`\/`start` beside the next action or check\.) A response whose only call is `todo` wastes a full model round trip\.(?=\n|$)/, "$1");
     }
     return text;

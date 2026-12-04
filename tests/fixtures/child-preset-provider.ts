@@ -26,7 +26,8 @@ export function assertParentRouting(request: Payload): void {
   const delegationPolicy = /(?:^|\n)# Delegation\n[\s\S]*?(?=\n(?:# |[§⁂] )|$)/.exec(system)?.[0];
   assert(delegationPolicy?.includes(taskWorkerSelection), "worker selection must reach the parent in the system delegation policy, not only in tool help");
   const taskDescription = request.tools?.find(tool => tool.function.name === "task")?.function.description;
-  assert(taskDescription?.includes(taskWorkerSelection), "task help must carry the same worker selection as the system policy");
+  assert(taskDescription && !taskDescription.includes(taskWorkerSelection), "task help must not repeat the worker selection already delivered in the system policy");
+  assert(taskDescription.includes("Supply the scope and trust boundaries."), "task help must retain specialist-specific briefing guidance");
 }
 
 export interface Observation {

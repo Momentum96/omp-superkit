@@ -79,7 +79,7 @@ describe("requestToolView", () => {
 		] as const) {
 			const payload = { tools, tool_choice: { type: "allowed_tools", ...list } };
 			expect(requestToolView(payload, api, enabled)).toEqual([...expected]);
-			expect(rewriteToolGuidancePayload(payload, api, "", enabled)).toBe(payload);
+			expect(rewriteToolGuidancePayload(payload, api, "", { enabled })).toBe(payload);
 		}
 	});
 
@@ -112,7 +112,7 @@ describe("requestToolView", () => {
 		] as const) {
 			const request = { ...payload, toolChoice: choice };
 			expect(requestToolView(request, "devin-agent", enabled)).toEqual([...expected]);
-			expect(rewriteToolGuidancePayload(request, "devin-agent", "", enabled)).toBe(request);
+			expect(rewriteToolGuidancePayload(request, "devin-agent", "", { enabled })).toBe(request);
 		}
 		expect(requestToolView({ ...payload, tools: [] }, "devin-agent", enabled)).toEqual([]);
 		for (const jsonSchemaString of ["{", "null", "[]", "false", ""]) {
@@ -157,10 +157,10 @@ describe("requestToolView", () => {
 		};
 		const active = [task, customTask, read];
 		expect(requestToolView(apiKey, "anthropic-messages", active)).toEqual([customTask]);
-		expect(rewriteToolGuidancePayload(apiKey, "anthropic-messages", "", active)).toBe(apiKey);
+		expect(rewriteToolGuidancePayload(apiKey, "anthropic-messages", "", { enabled: active })).toBe(apiKey);
 		expect(requestToolView({ ...oauth, tools }, "anthropic-messages", active)).toEqual([task]);
 		expect(requestToolView(oauth, "anthropic-messages", active)).toEqual(active);
-		const result = rewriteToolGuidancePayload(oauth, "anthropic-messages", "", active);
+		const result = rewriteToolGuidancePayload(oauth, "anthropic-messages", "", { enabled: active });
 		expect(result).toEqual({
 			...oauth,
 			tools: [{ ...tools[0], description: adaptResearchRouting(taskDescription) }, oauth.tools[1], oauth.tools[2]],

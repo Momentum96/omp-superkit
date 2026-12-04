@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import install from "../index";
-import { adaptResearchRouting } from "../host";
+import { adaptResearchRouting, taskWorkerSelection } from "../host";
 import { renderPreset } from "../presets";
 
 const native = readFileSync(new URL("./fixtures/omp-system-prompt.md", import.meta.url), "utf8");
@@ -63,6 +63,18 @@ test("removing the direct task declaration on a retry leaves Eval worker guidanc
   expect(retry).toEqual({ ...first, tools: [catalog] });
 });
 
+test("a host without a delegation block keeps worker selection in the task description", () => {
+  const nativeWithoutDelegation = native.replace(/\n# Delegation\n[\s\S]*?(?=\n§ Workflow\n)/, "\n");
+  const s = session(nativeWithoutDelegation);
+  const task = { name: "_task", input_schema: schema, description: "Read-only research MUST use `scout` only when files unknown." };
+  const request = { system: s.blocks[0], tools: [task], messages: [{ role: "user", content: taskWorkerSelection }] };
+  const result = s.request(request);
+  expect(result).toHaveProperty("system", expect.not.stringContaining(taskWorkerSelection));
+  expect(result).toHaveProperty("tools.0.description", expect.stringContaining(taskWorkerSelection));
+  expect(result).toHaveProperty("tools.0.input_schema", schema);
+  expect(result).toHaveProperty("messages", request.messages);
+});
+
 test.each([["custom", "custom role, keep verbatim"], ["revived", native]])("an unmarked %s role gets a separate request-local guidance block", (_kind, base) => {
   const s = session(base, { subagent: true });
   // On revive OMP replays the start hook but sends the original base, not its return.
@@ -119,8 +131,9 @@ test.each([
   const withEval = s.request(wrap({ tools: toolGroups }), { ...claude, api });
   expect(withEval).toHaveProperty(rolePath, role(defs.map(tool => tool.name)));
   expect(withEval).toHaveProperty(rolePath, expect.stringContaining(codeMarker));
+  expect(withEval).toHaveProperty(rolePath, expect.stringContaining(taskWorkerSelection));
   expect(withEval).toHaveProperty(`${path}tools`, [{ functionDeclarations: declarations.map(tool =>
-    tool.name === "task" ? { ...tool, description: adaptResearchRouting(taskDescription) } : tool) }]);
+    tool.name === "task" ? { ...tool, description: adaptResearchRouting(taskDescription, true) } : tool) }]);
   const disabled = s.request(wrap({ tools: toolGroups, toolConfig: { functionCallingConfig: { mode: "NONE" } } }), { ...claude, api });
   expect(disabled).toHaveProperty(rolePath, expect.not.stringContaining(codeMarker));
 });

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { renderPreset } from "../presets";
+import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
 const requests: unknown[] = [];
 const messageTypes: string[] = [];
@@ -69,14 +70,14 @@ const dialogMethods = new Set(["ask", "confirm", "editor", "form", "input", "sel
 const decisionReadProbe = "SUPERKIT-DECISION-READ";
 const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
 const decisionReadId = "superkit_decision_skill_read";
+const moonshotReadProbe = "SUPERSTACK-MOONSHOT-READ";
+const moonshotPath = "skill://superstack/references/moonshot.md";
 let servingModel = defaultProbeModel;
 const server = Bun.serve({
   hostname: "127.0.0.1", port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname;
-    if (request.method === "GET" && path === "/v1/models") {
-      return Response.json({ object: "list", data: [{ id: servingModel, object: "model" }] });
-    }
+    if (request.method === "GET") return loopbackModelCatalog(path, [servingModel]);
     assert.equal(request.method, "POST");
     assert.equal(path, "/v1/chat/completions");
     const body: unknown = await request.json();
@@ -118,7 +119,8 @@ const server = Bun.serve({
     const goalScenario = goalReview ? undefined : goalScenarioFor(user);
     // Advance only after the real host sends back the preceding tool result.
     const readPath = trigger?.endsWith(decisionReadProbe) ? "skill://attack-the-premise"
-      : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md" : undefined;
+      : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
+      : trigger?.endsWith(moonshotReadProbe) ? moonshotPath : undefined;
     const probeCall = goalScenario?.calls.find(call => !hasProviderToolResult(body, call.id)) ??
       (readPath && !hasProviderToolResult(body, decisionReadId)
         ? { id: decisionReadId, name: "read", args: { path: readPath } }
@@ -437,13 +439,21 @@ function offeredTools(request: unknown): string[] {
 const stackMarker = "<omp-superstack-policy>";
 const nativeStackDirectory = `[Skill directory: ${join(packageRoot, "skills", "superstack")}]`;
 const stackBody = readFileSync(join(packageRoot, "skills", "superstack", "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+let stackPolicyBytes = 0;
 
 function assertStackPolicy(body: unknown, active: boolean, label: string): void {
   const delivered = textByRole(body).join("\n");
   assert.equal(delivered.split(stackMarker).length - 1, active ? 1 : 0, `Superstack policy: ${label}`);
   if (active) {
-    const policy = delivered.split(stackMarker)[1].split("</omp-superstack-policy>")[0];
-    assert(policy.includes(stackBody), `routing must be available without a skill read: ${label}`);
+    const close = "</omp-superstack-policy>";
+    const start = delivered.indexOf(stackMarker);
+    const end = delivered.indexOf(close, start);
+    assert(end > start, `routing must have a complete policy envelope: ${label}`);
+    const policy = delivered.slice(start, end + close.length);
+    assert(policy.includes(moonshotPath), `compact routing must advertise Moonshot without a skill read: ${label}`);
+    const bytes = Buffer.byteLength(policy);
+    assert(bytes * 4 <= Buffer.byteLength(stackBody), `automatic routing must not ship the full routing table: ${label}`);
+    stackPolicyBytes = Math.max(stackPolicyBytes, bytes);
   }
 }
 
@@ -463,10 +473,16 @@ async function checkStackTransport(): Promise<void> {
   const flags = ["--offline", "--skills", "superstack"];
   const options = { flags: [...flags, "--omo-ultrawork-disabled"], loadSkills: "without-reader", model: "gemini-4-argon" } as const;
   const nativeArgs = "SUPERSTACK-NATIVE-ARGUMENT";
+  const nativeStackHeader = '[IMPORTANT: User invoked the "superstack" skill; follow its instructions. Full skill below.]';
   const nativeBody = (body: unknown) => {
     const delivered = textByRole(body, "user").join("\n");
     assert.equal(delivered.split(nativeStackDirectory).length - 1, 1, "native skill must resolve the installed directory exactly once");
     assert(delivered.includes(`User: ${nativeArgs}`), "native skill must carry its argument through OMP");
+    const start = delivered.indexOf(nativeStackHeader);
+    assert(start >= 0, "the current native invocation must retain its native envelope");
+    const shipped = delivered.slice(start + nativeStackHeader.length, delivered.indexOf(nativeStackDirectory))
+      .trimEnd().replace(/\r?\n---$/, "");
+    assert.equal(shipped.trim(), stackBody, "explicit native invocation must deliver the entire skill without a reader");
   };
   const offset = messageTypes.length;
   let tools: string[] = [];
@@ -525,6 +541,19 @@ async function checkStackTransport(): Promise<void> {
     stackTurn(`/skill:superstack ${nativeArgs}`, false, nativeBody),
     stackTurn("SUPERSTACK-DISABLED-FOLLOWUP", false),
   ], { flags: [...flags, "--omo-ulw-workflows-disabled"], loadSkills: "without-reader" });
+
+  const moonshot = readFileSync(join(packageRoot, "skills", "superstack", "references", "moonshot.md"), "utf8").trim();
+  await runRpc([{
+    type: "prompt", message: `/superstack Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`,
+    requests: 2, inspect: ([initial, result], receipts) => {
+      assertStackPolicy(initial, true, "Moonshot before read");
+      assertStackPolicy(result, true, "Moonshot after read");
+      assert(!textByRole(initial).join("\n").includes(moonshot), "the Moonshot playbook must not be preloaded");
+      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+      assert(textByRole(result, "tool").some(text => text.includes(moonshot)),
+        "the native read must return the shipped Moonshot playbook to the provider");
+    },
+  }], { flags, tools: ["read"] });
 }
 
 function sessionLeaf(data: unknown): string {
@@ -1140,4 +1169,4 @@ try {
   await server.stop(true);
   rmSync(root, { recursive: true, force: true });
 }
-console.log(JSON.stringify({ status: "PASS", requests: requests.length }));
+console.log(JSON.stringify({ status: "PASS", requests: requests.length, ...(stackPolicyBytes ? { stackPolicyBytes } : {}) }));

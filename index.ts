@@ -29,7 +29,7 @@
  * prompts/models/; presets.ts assembles them for the active OMP capabilities.
  */
 import { codeModeGuidance, type ToolInfo } from "./code-mode";
-import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior } from "./host";
+import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./host-guidance";
 import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./payload";
 import type { CodexCompletion } from "./payload";
@@ -188,9 +188,9 @@ Selecting this playbook changes only how you do the authorized task. It does not
     const host = originalHost;
     const opening = host.slice(0, host.indexOf("<omp-model-preset>"));
     const { prompt, modelGuidance } = replacement;
-    let ownsRole = false;
+    let ownedHost: string | undefined;
     const projected = rewritePresetPayload(payload, ctx.model.api, text => {
-      if (ownsRole) return text;
+      if (ownedHost !== undefined) return text;
       for (const role of text.matchAll(PRESET_REGION)) {
         const start = role.index - opening.length;
         if (start < 0 || !text.startsWith(opening, start)) continue;
@@ -200,15 +200,18 @@ Selecting this playbook changes only how you do the authorized task. It does not
         if (prefix && !/\r?\n\r?\n$/.test(prefix)) continue;
         const after = text.slice(role.index + role[0].length);
         if (!/^\s*[§⁂] Runtime\n/.test(after)) continue;
-        ownsRole = true;
-        return prefix + projectHostGuidance(opening + prompt + after, host, modelGuidance, originalBehavior);
+        ownedHost = projectHostGuidance(opening + prompt + after, host, modelGuidance, originalBehavior);
+        return prefix + ownedHost;
       }
       return text;
     }, /^[\s\S]+$/);
     // A revived worker can send its unmarked base even after replaying the start
     // hook. Add usage guidance without taking ownership of that role or assignment.
-    if (!ownsRole) return syncGuidance();
-    return modelGuidance ? rewriteToolGuidancePayload(projected, ctx.model.api, prompt, enabled) : projected;
+    if (ownedHost === undefined) return syncGuidance();
+    if (!modelGuidance) return projected;
+    const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
+    const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
+    return rewriteToolGuidancePayload(projected, ctx.model.api, prompt, { enabled, workerSelectionInSystem });
   });
   registerPrewalk(pi);
 }

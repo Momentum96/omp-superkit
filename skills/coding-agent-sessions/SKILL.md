@@ -103,19 +103,7 @@ Requires an **already installed Python 3.11+**, standard library only. Use an ex
 
 ## CLI contract
 
-`list`, `search`, and `find` (an alias of `search`) print JSON. There is **no `read` or `get` entrypoint**, event dump, or `detail_hint` command. Invalid commands, unknown flags/platforms, missing flag values, invalid date bounds, negative limits, and nonpositive worker counts fail before scanning. `--help` also does not scan.
-
-| Argument | Meaning |
-| --- | --- |
-| positional text | Words joined into one substring query for `search`/`find`; ignored by `list` |
-| `--query TEXT` | Repeatable independent query lanes; replaces positional text when present; ignored by `list` |
-| `--platform NAME` | Repeatable platform key or supported alias; one value per flag, not comma-separated |
-| `--root PATH` | Repeatable additional store root; platform-specific shape, never a sandbox |
-| `--from DATE`, `--to DATE` | `YYYY-MM-DD`, `YYYY-MM`, `YYYY`, `today`, `yesterday`, or `7d`; UTC boundaries, `--to` includes the named day/month/year |
-| `--cwd TEXT`, `--model TEXT` | Case-insensitive metadata substring filters |
-| `--limit N` | Nonnegative maximum result count; default 20; applies to each query lane and the merged list |
-| `--workers N` | Positive concurrency for scans/parsing/query matching; default CPU-scaled 8–64 |
-| `--include-subagents` | Include recognized child sessions as standalone results |
+`list`, `search`, and `find` print JSON; they do not read full transcripts. Use `--help` for accepted arguments and defaults; it does not scan. Scope each platform with its own `--platform`. Date bounds are UTC and include the named `--to` period.
 
 Matching is case-insensitive substring search over platform, id, path, cwd, provider, model, agent, first/last prompts, and, where supported, cached middle user prompts. It is not semantic search or a full assistant/tool-output search. Dates filter `created_at`, not `updated_at`; unparseable session timestamps are not excluded by date bounds. The finder does not add an on-disk index.
 

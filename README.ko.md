@@ -98,8 +98,7 @@ GitHub 소스 압축 파일에는 서브모듈과 생성 참조가 없습니다.
 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. OMO·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
 
 ```bash
-bun test
-bun run typecheck
+bun run check
 bun run test:host
 ```
 

@@ -37,6 +37,8 @@
   ],
   "scripts": {
     "build": "bun upstream/materialize-frontend-refs.mjs",
+    "lint:tests": "bun skills/programming/scripts/typescript/check-test-junk.ts --git-files .",
+    "check": "bun run lint:tests && bun run typecheck && bun test",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts"
