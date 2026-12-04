@@ -1,160 +1,287 @@
 /**
- * OpenClaw PR #208947's Google Interactions request body.
- * The message conversion preserves OpenClaw's ordered thought, output and tool
- * steps; Pi-only signatures, output caps and result coercions are not applied.
+ * fx's Google Interactions request body
+ * (`vercel-labs/fx`, `src/gateway/gemini_interactions_protocol.zig`).
+ *
+ * OMP normalizes the transcript first (`transformMessages`), then this writes
+ * fx's wire: one text block before images in a user turn, signed thoughts then
+ * one model output then calls in an assistant turn, tool results as
+ * `{content}`, valid request-local tool-call ids, and a generation config that
+ * always asks for thought summaries and never carries sampling or output-cap
+ * fields on this route.
  */
-import type { Context, ImageContent, Model, SimpleStreamOptions, Tool } from "@oh-my-pi/pi-ai";
+import { createHash } from "node:crypto";
+import type { AssistantMessage, Context, ImageContent, Message, Model, SimpleStreamOptions, TextContent, ThinkingContent, Tool } from "@oh-my-pi/pi-ai";
 import type { GoogleInteractionsOptions } from "@oh-my-pi/pi-ai/providers/google-interactions";
-import { googleToolParameters, mapGoogleToolArguments } from "./tool-parameters";
-import { transformOpenClawMessages } from "./transform";
+import { transformMessages } from "@oh-my-pi/pi-ai/providers/transform-messages";
+import { arkToWireSchema, isArkSchema } from "@oh-my-pi/pi-ai/utils/schema";
 
 export const SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
 
+const DESCRIPTION_MAX_BYTES = 1024;
+const DESCRIPTION_TRUNCATION = "... [truncated]";
+
 type WireText = { type: "text"; text: string };
 type WireImage = { type: "image"; mime_type: string; data: string };
-export type OpenClawInteractionStep =
+type ToolResultValue = { content: string };
+export type FxInteractionStep =
   | { type: "user_input"; content: (WireText | WireImage)[] }
   | { type: "thought"; signature?: string; summary?: WireText[] }
   | { type: "function_call"; id: string; name: string; arguments: Record<string, unknown> }
-  | { type: "function_result"; call_id: string; name: string; result: unknown; is_error: boolean }
+  | {
+      type: "function_result";
+      call_id: string;
+      name: string;
+      result: ToolResultValue;
+      is_error: boolean;
+    }
   | { type: "model_output"; content: WireText[] };
 
-export interface OpenClawInteractionsRequest {
+export interface FxInteractionsRequest {
   model: string;
-  input: OpenClawInteractionStep[];
-  system_instruction?: string;
-  tools?: { type: "function"; name: string; description: string; parameters: unknown }[];
-  generation_config?: {
-    temperature?: number;
-    top_p?: number;
-    seed?: number;
-    max_output_tokens?: number;
-    stop_sequences?: string[];
-    thinking_level?: string;
-    thinking_summaries?: "auto" | "none";
-    tool_choice?: unknown;
-  };
   store: false;
   stream: true;
-}
-
-function openClawToolDeclaration(tool: Tool) {
-  return {
-    type: "function" as const,
-    name: tool.name,
-    description: tool.description || "",
-    parameters: googleToolParameters(tool.parameters),
+  system_instruction?: string;
+  input: FxInteractionStep[];
+  tools?: { type: "function"; name: string; description: string; parameters: unknown }[];
+  generation_config: {
+    thinking_level?: string;
+    thinking_summaries: "auto";
+    tool_choice?: "auto" | "any" | "none";
   };
 }
 
-function openClawToolChoice(choice: NonNullable<GoogleInteractionsOptions["toolChoice"]>): unknown {
-  if (typeof choice === "string") return choice;
-  return { allowed_tools: { mode: "any", tools: [...choice.allowedFunctionNames] } };
+type ToolChoice = NonNullable<GoogleInteractionsOptions["toolChoice"]>;
+
+/** fx caps every function description at 1,024 UTF-8 bytes. */
+export function cappedDescription(description: string): string {
+  if (Buffer.byteLength(description, "utf8") <= DESCRIPTION_MAX_BYTES) return description;
+  const limit = DESCRIPTION_MAX_BYTES - DESCRIPTION_TRUNCATION.length;
+  let bytes = 0;
+  let end = 0;
+  for (const character of description) {
+    bytes += Buffer.byteLength(character, "utf8");
+    if (bytes > limit) break;
+    end += character.length;
+  }
+  return description.slice(0, end) + DESCRIPTION_TRUNCATION;
 }
 
 export function sanitizeSurrogates(text: string): string {
   return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
 }
 
-function convertText(text: string): WireText {
-  return { type: "text", text: sanitizeSurrogates(text) || " " };
-}
-
-function convertImage(content: ImageContent): WireImage {
-  return { type: "image", mime_type: content.mimeType, data: content.data };
-}
-
-function convertMessages(model: Model<"google-interactions">, context: Context): OpenClawInteractionStep[] {
-  const steps: OpenClawInteractionStep[] = [];
-  for (const message of transformOpenClawMessages(context.messages, model)) {
-    if (message.role === "user") {
-      const parts = typeof message.content === "string" ? [{ type: "text" as const, text: message.content }] : message.content;
-      const content = parts.map(item => item.type === "text" ? convertText(item.text) : convertImage(item));
-      steps.push({ type: "user_input", content: content.length > 0 ? content : [{ type: "text", text: " " }] });
-      continue;
-    }
-    if (message.role === "toolResult") {
-      steps.push({
-        type: "function_result",
-        call_id: message.toolCallId,
-        name: message.toolName || "tool",
-        result: message.content.map((item): WireText | WireImage => item.type === "image"
-          ? convertImage(item)
-          : { type: "text", text: sanitizeSurrogates(item.text) }),
-        is_error: message.isError,
-      });
-      continue;
-    }
-    if (message.role !== "assistant" || message.stopReason === "error") continue;
-    if (message.content.length === 1 && message.content[0]?.type === "text" &&
-        message.content[0].text.includes("[assistant turn failed before producing content]")) continue;
-
-    let pendingText: string[] = [];
-    const flushText = () => {
-      if (pendingText.length === 0) return;
-      steps.push({ type: "model_output", content: [{ type: "text", text: pendingText.join("\n\n") }] });
-      pendingText = [];
-    };
-    for (const block of message.content) {
-      if (block.type === "thinking") {
-        flushText();
-        if (block.thinkingSignature) {
-          steps.push({
-            type: "thought", signature: block.thinkingSignature,
-            ...(block.thinking.trim() ? { summary: [{ type: "text", text: sanitizeSurrogates(block.thinking) }] } : {}),
-          });
-        }
-      } else if (block.type === "text") {
-        if (block.text.trim()) pendingText.push(sanitizeSurrogates(block.text));
-      } else if (block.type === "toolCall") {
-        flushText();
-        if (block.thoughtSignature && block.thoughtSignature !== SKIP_THOUGHT_SIGNATURE &&
-            !message.content.some(candidate => candidate.type === "thinking")) {
-          steps.push({ type: "thought", signature: block.thoughtSignature });
-        }
-        steps.push({
-          type: "function_call", id: block.id, name: block.name,
-          arguments: mapGoogleToolArguments(context.tools, block.name, block.arguments, "encode"),
-        });
+/**
+ * fx keeps a signed turn's id verbatim and hashes other nonportable ids once.
+ */
+function projectToolCallIds(messages: Message[]): Map<string, string> {
+  const ids = new Map<string, string>();
+  const protectedIds = new Set<string>();
+  for (const message of messages) {
+    if (message.role === "assistant") {
+      const signed = message.content.some(block => block.type === "thinking" && block.thinkingSignature !== undefined);
+      for (const block of message.content) {
+        if (block.type !== "toolCall") continue;
+        if (block.id.length === 0) throw new Error("Invalid tool call id");
+        if (!ids.has(block.id)) ids.set(block.id, block.id);
+        if (signed) protectedIds.add(block.id);
       }
+    } else if (message.role === "toolResult") {
+      if (message.toolCallId.length === 0) throw new Error("Invalid tool call id");
+      if (!ids.has(message.toolCallId)) ids.set(message.toolCallId, message.toolCallId);
     }
-    flushText();
+  }
+  const used = new Set(ids.values());
+  for (const source of [...ids.keys()]) {
+    if (/^[A-Za-z0-9_-]{1,64}$/.test(source)) continue;
+    if (protectedIds.has(source)) continue;
+    const digest = createHash("sha256").update(source).digest("hex").slice(0, 40);
+    for (let attempt = 0; attempt <= ids.size; attempt++) {
+      const candidate = `fx_${digest}_${attempt}`;
+      if (used.has(candidate)) continue;
+      ids.set(source, candidate);
+      used.add(candidate);
+      break;
+    }
+    if (ids.get(source) === source) throw new Error("Tool call id mapping exhausted");
+  }
+  return ids;
+}
+
+function wireImage(image: ImageContent): WireImage {
+  // Keep the bytes fx verified, normalized to standard padded base64.
+  return { type: "image", mime_type: image.mimeType, data: Buffer.from(image.data, "base64").toString("base64") };
+}
+
+function userTurn(content: string | (TextContent | ImageContent)[]): FxInteractionStep {
+  const parts = typeof content === "string" ? [{ type: "text" as const, text: content }] : content;
+  const text = parts
+    .filter((item): item is { type: "text"; text: string } => item.type === "text")
+    .map(item => sanitizeSurrogates(item.text))
+    .join("\n\n");
+  const images = parts
+    .filter((item): item is ImageContent => item.type === "image")
+    .map(wireImage);
+  // fx writes the text block first, and keeps it (empty) when there are no images.
+  const blocks: (WireText | WireImage)[] = text.length > 0 || images.length === 0 ? [{ type: "text", text }] : [];
+  return { type: "user_input", content: [...blocks, ...images] };
+}
+
+function assistantTurn(
+  message: AssistantMessage,
+  wireIds: Map<string, string>,
+  original?: AssistantMessage,
+): FxInteractionStep[] {
+  const steps: FxInteractionStep[] = [];
+  // A native turn's own thoughts include blank summaries the transform drops;
+  // foreign turns still use the transform's demoted/paired blocks.
+  const source = original ?? message;
+  const thoughts = source.content.filter(
+    (block): block is ThinkingContent => block.type === "thinking" && block.thinkingSignature !== undefined,
+  );
+  const thoughtSteps: FxInteractionStep[] = [];
+  for (const block of thoughts) {
+    const summary = block.thinking.length > 0 ? sanitizeSurrogates(block.thinking) : "";
+    thoughtSteps.push({
+      type: "thought",
+      signature: block.thinkingSignature,
+      summary: summary.length > 0 ? [{ type: "text", text: summary }] : [],
+    });
+  }
+  steps.push(...thoughtSteps);
+  const text = message.content
+    .filter((block): block is { type: "text"; text: string } => block.type === "text" && block.text.length > 0)
+    .map(block => sanitizeSurrogates(block.text))
+    .join("");
+  if (text) steps.push({ type: "model_output", content: [{ type: "text", text }] });
+
+  const calls = message.content.filter(block => block.type === "toolCall");
+  if (calls.length > 0) {
+    // fx emits the documented placeholder when the turn carries no stored
+    // thought replay, and Gemini rejects an unsigned call outright.
+    if (thoughts.length === 0) steps.push({ type: "thought", signature: SKIP_THOUGHT_SIGNATURE });
+    for (const call of calls) {
+      steps.push({
+        type: "function_call",
+        id: wireIds.get(call.id) ?? call.id,
+        name: call.name,
+        arguments: call.arguments,
+      });
+    }
   }
   return steps;
 }
 
-export function buildOpenClawInteractionsRequest(
+function toolResult(
+  message: Extract<Message, { role: "toolResult" }>,
+  name: string,
+  callId: string,
+): FxInteractionStep {
+  const text = message.content
+    .filter((block): block is { type: "text"; text: string } => block.type === "text")
+    .map(block => sanitizeSurrogates(block.text))
+    .join("\n");
+  const result: ToolResultValue = { content: text };
+  return {
+    type: "function_result",
+    call_id: callId,
+    name,
+    result,
+    is_error: message.isError,
+  };
+}
+
+function convertMessages(model: Model<"google-interactions">, context: Context): FxInteractionStep[] {
+  // Keep foreign ids for fx's alias hash; the transform still repairs pairing.
+  const messages = transformMessages(context.messages, model, id => id);
+  const wireIds = projectToolCallIds(messages);
+  const callNames = new Map<string, string>();
+  const originals = new Map<number, AssistantMessage>();
+  for (const message of context.messages) {
+    if (message.role === "assistant") originals.set(message.timestamp, message);
+  }
+  const steps: FxInteractionStep[] = [];
+
+  for (const message of messages) {
+    if (message.role === "user" || message.role === "developer") {
+      steps.push(userTurn(message.content));
+      continue;
+    }
+    if (message.role === "toolResult") {
+      steps.push(toolResult(
+        message,
+        message.toolName || callNames.get(message.toolCallId) || "",
+        wireIds.get(message.toolCallId) ?? message.toolCallId,
+      ));
+      continue;
+    }
+    if (message.role !== "assistant") continue;
+    for (const block of message.content) {
+      if (block.type === "toolCall") callNames.set(block.id, block.name);
+    }
+    const original = originals.get(message.timestamp);
+    const sameModel = original !== undefined &&
+      original.model === model.id &&
+      original.provider === model.provider &&
+      original.api === model.api;
+    steps.push(...assistantTurn(message, wireIds, sameModel ? original : undefined));
+  }
+  return steps;
+}
+
+function selectTools(
+  tools: readonly Tool[] | undefined,
+  choice: ToolChoice | undefined,
+): { declarations: FxInteractionsRequest["tools"]; toolChoice?: "auto" | "any" | "none" } {
+  if (!tools || tools.length === 0 || choice === "none") return { declarations: undefined };
+  let selected = tools;
+  let mode: "auto" | "any" = "auto";
+  if (choice === "any") mode = "any";
+  if (choice && typeof choice === "object") {
+    const allowed = new Set(choice.allowedFunctionNames);
+    selected = tools.filter(tool => allowed.has(tool.name));
+    mode = "any";
+  }
+  const declarations = selected.map(tool => {
+    const parameters = isArkSchema(tool.parameters) ? arkToWireSchema(tool.parameters) : tool.parameters;
+    return {
+      type: "function" as const,
+      name: tool.name,
+      description: cappedDescription(tool.description || ""),
+      parameters,
+    };
+  });
+  if (declarations.length === 0) return { declarations: undefined };
+  return { declarations, toolChoice: mode };
+}
+
+type BuilderOptions = GoogleInteractionsOptions & Pick<SimpleStreamOptions, "disableReasoning" | "reasoning" | "stopSequences"> & { seed?: number };
+
+function thinkingLevel(model: Model<"google-interactions">, options: BuilderOptions): string | undefined {
+  if (!model.reasoning || options.disableReasoning === true) return undefined;
+  const selected = (options.reasoning ?? options.thinkingLevel)?.toLowerCase();
+  if (!selected || selected === "auto") return undefined;
+  return selected;
+}
+
+export function buildFxInteractionsRequest(
   model: Model<"google-interactions">,
   context: Context,
-  options: GoogleInteractionsOptions & Pick<SimpleStreamOptions, "disableReasoning" | "reasoning" | "stopSequences"> & { seed?: number } = {},
-): OpenClawInteractionsRequest {
-  const generationConfig: NonNullable<OpenClawInteractionsRequest["generation_config"]> = {};
-  if (options.temperature !== undefined) generationConfig.temperature = options.temperature;
-  if (options.topP !== undefined) generationConfig.top_p = options.topP;
-  if (options.seed !== undefined) generationConfig.seed = options.seed;
-  if (options.maxTokens !== undefined) generationConfig.max_output_tokens = options.maxTokens;
-  if (options.stopSequences && options.stopSequences.length > 0) generationConfig.stop_sequences = options.stopSequences;
-  if (model.reasoning) {
-    const selected = options.reasoning ?? options.thinkingLevel;
-    const disabled = options.disableReasoning === true || selected === undefined;
-    const normalized = selected?.toLowerCase();
-    const level = disabled
-      ? model.thinking?.efforts[0]
-      : normalized === "xhigh" || normalized === "max" ? "high" : normalized;
-    generationConfig.thinking_summaries = disabled || options.hideThinkingSummary ? "none" : "auto";
-    if (level) generationConfig.thinking_level = level;
-  }
-  if (options.toolChoice) generationConfig.tool_choice = openClawToolChoice(options.toolChoice);
-
+  options: BuilderOptions = {},
+): FxInteractionsRequest {
+  const { declarations, toolChoice } = selectTools(context.tools, options.toolChoice);
+  const level = thinkingLevel(model, options);
   const systemInstruction = (context.systemPrompt ?? []).filter(part => part.length > 0).join("\n\n");
-  const tools = context.tools?.map(openClawToolDeclaration);
   return {
     model: model.id,
-    input: convertMessages(model, context),
-    ...(systemInstruction ? { system_instruction: sanitizeSurrogates(systemInstruction) } : {}),
-    ...(tools && tools.length > 0 ? { tools } : {}),
-    ...(Object.keys(generationConfig).length > 0 ? { generation_config: generationConfig } : {}),
     store: false,
     stream: true,
+    ...(systemInstruction ? { system_instruction: sanitizeSurrogates(systemInstruction) } : {}),
+    input: convertMessages(model, context),
+    ...(declarations ? { tools: declarations } : {}),
+    generation_config: {
+      ...(level ? { thinking_level: level } : {}),
+      thinking_summaries: "auto",
+      ...(toolChoice ? { tool_choice: toolChoice } : {}),
+    },
   };
 }

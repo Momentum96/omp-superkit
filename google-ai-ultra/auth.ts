@@ -1,5 +1,14 @@
 /**
- * OpenClaw's Google AI Ultra sign-in, hosted by OMP's `/login` and credential DB.
+ * Google AI Ultra sign-in: fx's Google OAuth flow
+ * (`vercel-labs/fx`, `src/core/auth/google_oauth.zig`), hosted by OMP's
+ * `/login` and credential DB.
+ *
+ * This uses fx's own Google Desktop OAuth client: the id from
+ * `google_oauth.zig` and the secret fx embeds into its published dev build
+ * (`build.zig` reads `FX_GOOGLE_OAUTH_CLIENT_SECRET`; release binaries built
+ * without it cannot sign in). The flow follows fx: loopback + PKCE,
+ * DPoP-bound code exchange and refreshes, strict token/ID-token checks, and a
+ * consent retry when Google withholds the Gemini quota scope.
  *
  * Returning credentials from `login` and implementing `refreshToken` lets OMP's
  * AuthStorage own persistence, refresh leases and rotated-token writes. This
@@ -21,27 +30,38 @@ import { generatePKCE } from "@oh-my-pi/pi-ai/oauth/pkce";
 import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderInterface } from "@oh-my-pi/pi-ai/oauth/types";
 import { isRecord } from "@oh-my-pi/pi-utils";
 
-export const OPENCLAW_GOOGLE_AI_ULTRA_CLIENT = {
-  clientId: "627614795142-8cahe9iqbo1i08bqtjap2dap8gtd1p2f.apps.googleusercontent.com",
-  clientSecret: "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",
+/** fx's Google Desktop OAuth client (`google_oauth.zig`); its grant stays in OMP's DB. */
+export const GOOGLE_AI_ULTRA_CLIENT = {
+  clientId: "4117256784-doof8aerdr54fofhim6jcsajalvrp9gf.apps.googleusercontent.com",
+  clientSecret: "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",
 } as const;
-export const OPENCLAW_VERSION = "2026.12.2";
-
-const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+/** fx's endpoints, scope and loopback callback (`google_oauth.zig`). */
+const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const QUOTA_SCOPE = "https://www.googleapis.com/auth/generative-language.peruserquota";
+const REQUIRED_SCOPE = "https://www.googleapis.com/auth/generative-language.peruserquota";
+const BROWSER_SCOPE = `openid email profile ${REQUIRED_SCOPE}`;
+const REDIRECT_PATH = "/oauth2callback";
+const BROWSER_LOGIN_TIMEOUT_MS = 10 * 60_000;
+const ACCEPTED_ISSUERS: readonly string[] = ["https://accounts.google.com", "accounts.google.com"];
+const ID_TOKEN_CLOCK_SKEW_MS = 60_000;
+/** fx's `default_access_token_ttl_s` for a refresh response that omits `expires_in`. */
+const DEFAULT_ACCESS_TOKEN_TTL_S = 3599;
 const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run `/login` to sign in again.";
 const PROVIDER_ID = "google-ai-ultra";
 
-export function openClawUserAgent(): string {
-  return `openclaw/${OPENCLAW_VERSION}`;
+function invalidResponse(message: string): OAuthError {
+  return new OAuthError(message, { kind: "validation", provider: PROVIDER_ID });
 }
 
-function accessExpiry(value: unknown): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    throw new OAuthError("Google token response omitted a usable expires_in.", { kind: "validation", provider: PROVIDER_ID });
+/** fx's `GoogleScopeMissing`: the grant did not include the Gemini quota scope. */
+class GooglePlanScopeMissing extends OAuthError {
+  constructor() {
+    super("Google sign-in did not grant the Gemini permission for Google AI Ultra.", {
+      kind: "device-auth",
+      provider: PROVIDER_ID,
+      code: "invalid_scope",
+    });
   }
-  return Date.now() + value * 1000;
 }
 
 function stringField(body: Record<string, unknown>, name: string): string | undefined {
@@ -49,13 +69,36 @@ function stringField(body: Record<string, unknown>, name: string): string | unde
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function requirePlanScope(body: Record<string, unknown>): void {
-  const scope = stringField(body, "scope");
-  if (scope !== undefined && !scope.split(/\s+/).includes(QUOTA_SCOPE)) {
-    throw new OAuthError("Google sign-in no longer grants Gemini access. Run `/login` and keep the Gemini permission enabled.", {
-      kind: "token-refresh", provider: PROVIDER_ID, code: "invalid_scope", definitive: true,
-    });
+/**
+ * fx's `optionalPositiveInt`: absent stays undefined, but a present non-integer
+ * or non-positive value is a malformed token response.
+ */
+function positiveIntField(body: Record<string, unknown>, name: string): number | undefined {
+  const value = body[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    throw invalidResponse(`Google token response had an invalid ${name}.`);
   }
+  return value;
+}
+
+/** fx requires `token_type: "Bearer"` at code exchange and checks it when a refresh reports one. */
+function requireBearerTokenType(body: Record<string, unknown>, required: boolean): void {
+  const value = body.token_type;
+  if (value === undefined) {
+    if (required) throw invalidResponse("Google token response omitted token_type.");
+    return;
+  }
+  if (typeof value !== "string" || value.toLowerCase() !== "bearer") {
+    throw invalidResponse("Google token response was not a Bearer token.");
+  }
+}
+
+function accessExpiry(body: Record<string, unknown>, exchange: boolean): number {
+  const expiresIn = positiveIntField(body, "expires_in");
+  if (expiresIn !== undefined) return Date.now() + expiresIn * 1000;
+  if (exchange) throw invalidResponse("Google token response omitted a usable expires_in.");
+  return Date.now() + DEFAULT_ACCESS_TOKEN_TTL_S * 1000;
 }
 
 interface TokenGrant {
@@ -73,6 +116,7 @@ interface TokenResult {
 
 async function postToken(grant: TokenGrant, correction: { nonce?: string; skewMs: number }, signal?: AbortSignal): Promise<TokenResult> {
   const refreshing = grant.form.grant_type === "refresh_token";
+  // Google rejects a random jti on code exchange, so it hashes the code (fx's `codeExchangeJtiAlloc`).
   const jti = refreshing
     ? randomDpopJti()
     : createHash("sha256").update(grant.form.code ?? "").digest("base64url");
@@ -105,16 +149,48 @@ async function postToken(grant: TokenGrant, correction: { nonce?: string; skewMs
   };
 }
 
-function tokenCredentials(body: Record<string, unknown>, credential?: OAuthCredentials): OAuthCredentials & { idToken?: string } {
+function tokenCredentials(
+  body: Record<string, unknown>,
+  previous: OAuthCredentials | undefined,
+  exchange: boolean,
+): OAuthCredentials & { idToken?: string } {
+  requireBearerTokenType(body, exchange);
   const access = stringField(body, "access_token");
-  if (!access) throw new OAuthError("Google token response omitted access_token.", { kind: "validation", provider: PROVIDER_ID });
-  const refresh = stringField(body, "refresh_token") ?? credential?.refresh;
-  if (!refresh) throw new OAuthError("Google did not return a refresh token.", { kind: "token-exchange", provider: PROVIDER_ID });
-  requirePlanScope(body);
+  if (!access) throw invalidResponse("Google token response omitted access_token.");
+
+  // Only the code exchange must carry the Gemini quota scope; fx keeps the
+  // login's granted scopes across refreshes instead of re-reading `scope`.
+  // The scope is checked before the refresh token so a response lacking both
+  // still reaches fx's consent retry.
+  const scope = exchange ? stringField(body, "scope") : undefined;
+  if (exchange && (!scope || !scope.split(/\s+/).includes(REQUIRED_SCOPE))) throw new GooglePlanScopeMissing();
+
+  let refresh = previous?.refresh;
+  if (exchange) {
+    refresh = stringField(body, "refresh_token");
+  } else if (body.refresh_token !== undefined) {
+    refresh = stringField(body, "refresh_token");
+    if (!refresh) throw invalidResponse("Google refresh response had an invalid refresh_token.");
+  }
+  if (!refresh) {
+    throw new OAuthError("Google did not return a refresh token.", { kind: "token-exchange", provider: PROVIDER_ID });
+  }
+
+  // OMP can only shorten a stored refreshExpires, so a default estimate would
+  // outlive a later server TTL and falsely read as revoked. Use only the end
+  // this response states, and cap the access token at it.
+  const refreshTtl = positiveIntField(body, "refresh_token_expires_in");
+  const grantExpires = refreshTtl === undefined ? undefined : Date.now() + refreshTtl * 1000;
+  const accessExpires = accessExpiry(body, exchange);
   return {
-    ...credential, access, refresh, expires: accessExpiry(body.expires_in),
-    ...(stringField(body, "scope") ? { scope: stringField(body, "scope") } : {}),
-    ...(typeof body.refresh_token_expires_in === "number" ? { refreshExpires: Date.now() + body.refresh_token_expires_in * 1000 } : {}),
+    ...previous,
+    access,
+    refresh,
+    expires: grantExpires !== undefined && grantExpires > Date.now()
+      ? Math.min(accessExpires, grantExpires)
+      : accessExpires,
+    ...(scope ? { scope } : {}),
+    ...(grantExpires === undefined ? {} : { refreshExpires: grantExpires }),
     ...(stringField(body, "id_token") ? { idToken: stringField(body, "id_token") } : {}),
   };
 }
@@ -123,87 +199,98 @@ async function requestToken(grant: TokenGrant, previous: OAuthCredentials | unde
   const refreshing = grant.form.grant_type === "refresh_token";
   let correction = { nonce: grant.nonce, skewMs: 0 };
   let result = await postToken(grant, correction, signal);
-  if (refreshing && result.response.status === 400) {
-    const retryNonce = result.nonce;
-    if (result.body.error === "use_dpop_nonce" && retryNonce) {
-      correction = { ...correction, nonce: retryNonce };
-      result = await postToken(grant, correction, signal);
-    } else if (result.body.error === "invalid_dpop_proof" && Number.isFinite(result.serverTime)) {
+  // fx allows one nonce challenge and one clock correction per refresh.
+  let nonceRetries = 0;
+  let clockRetries = 0;
+  while (refreshing && result.response.status === 400) {
+    if (result.body.error === "use_dpop_nonce" && result.nonce && nonceRetries === 0) {
+      nonceRetries += 1;
+      correction = { ...correction, nonce: result.nonce };
+    } else if (result.body.error === "invalid_dpop_proof" && Number.isFinite(result.serverTime) && clockRetries === 0) {
+      clockRetries += 1;
       correction = { ...correction, skewMs: result.serverTime - Date.now() };
-      result = await postToken(grant, correction, signal);
+    } else {
+      break;
     }
+    result = await postToken(grant, correction, signal);
   }
   if (!result.response.ok || Object.keys(result.body).length === 0) {
     const code = stringField(result.body, "error");
     throw new OAuthError(`Google token request failed (HTTP ${result.response.status}). Run \`/login\` if the grant was rejected.`, {
       kind: refreshing ? "token-refresh" : "token-exchange", provider: PROVIDER_ID,
       status: result.response.status, ...(code ? { code } : {}),
-      definitive: code === "invalid_grant" || code === "unauthorized_client" || code === "invalid_scope",
+      // fx clears a saved login only on a 400 grant or client revocation.
+      definitive: result.response.status === 400 && (code === "invalid_grant" || code === "unauthorized_client"),
     });
   }
   return {
-    ...tokenCredentials(result.body, previous),
+    ...tokenCredentials(result.body, previous, !refreshing),
     ...(result.nonce ? { dpopNonce: result.nonce } : correction.nonce ? { dpopNonce: correction.nonce } : {}),
   };
 }
 
-function identity(idToken: string | undefined, nonce: string): { accountId: string; email?: string } {
+function identity(idToken: string | undefined, nonce: string): { accountId: string; email: string } {
   let claims: unknown;
   try { claims = JSON.parse(Buffer.from(idToken?.split(".")[1] ?? "", "base64url").toString("utf8")); } catch { claims = undefined; }
-  if (!isRecord(claims)) throw new OAuthError("Google returned an invalid ID token.", { kind: "validation", provider: PROVIDER_ID });
+  if (!isRecord(claims)) throw invalidResponse("Google returned an invalid ID token.");
   const accountId = stringField(claims, "sub");
-  if (!accountId || !["https://accounts.google.com", "accounts.google.com"].includes(String(claims.iss)) ||
-      claims.aud !== OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId || claims.nonce !== nonce ||
-      typeof claims.exp !== "number" || claims.exp * 1000 < Date.now() - 60_000) {
-    throw new OAuthError("Google returned an ID token that does not match this sign-in.", { kind: "validation", provider: PROVIDER_ID });
+  const email = stringField(claims, "email");
+  if (!accountId || !email || typeof claims.iss !== "string" ||
+      !ACCEPTED_ISSUERS.includes(claims.iss) ||
+      claims.aud !== GOOGLE_AI_ULTRA_CLIENT.clientId || claims.nonce !== nonce ||
+      typeof claims.exp !== "number" || claims.exp * 1000 + ID_TOKEN_CLOCK_SKEW_MS <= Date.now()) {
+    throw invalidResponse("Google returned an ID token that does not match this sign-in.");
   }
-  return { accountId, ...(stringField(claims, "email") ? { email: stringField(claims, "email") } : {}) };
+  return { accountId, email };
 }
 
-class OpenClawOAuthFlow extends OAuthCallbackFlow {
+class FxGoogleOAuthFlow extends OAuthCallbackFlow {
   constructor(
     ctrl: OAuthLoginCallbacks,
     private readonly pkce: { verifier: string; challenge: string },
     private readonly dpop: { key: DpopKey; privateJwk: DpopPrivateJwk },
     private readonly nonce: string,
+    private readonly forceConsent: boolean,
   ) {
-    super(ctrl, { preferredPort: 8787, callbackHostname: "127.0.0.1", callbackPath: "/oauth2callback", timeoutMs: 600_000 });
+    // fx binds an ephemeral loopback port and waits up to ten minutes.
+    super(ctrl, { preferredPort: 0, callbackHostname: "127.0.0.1", callbackPath: REDIRECT_PATH, timeoutMs: BROWSER_LOGIN_TIMEOUT_MS });
   }
 
   async generateAuthUrl(state: string, redirectUri: string): Promise<{ url: string; instructions: string }> {
-    const url = new URL(AUTH_URL);
-    url.search = new URLSearchParams({
-      client_id: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId, redirect_uri: redirectUri, response_type: "code",
-      scope: `openid email profile ${QUOTA_SCOPE}`, code_challenge: this.pkce.challenge,
+    const params = new URLSearchParams({
+      client_id: GOOGLE_AI_ULTRA_CLIENT.clientId, redirect_uri: redirectUri, response_type: "code",
+      scope: BROWSER_SCOPE, code_challenge: this.pkce.challenge,
       code_challenge_method: "S256", state, nonce: this.nonce,
-    }).toString();
-    return { url: url.toString(), instructions: "Keep the Gemini permission enabled. If the loopback page cannot load, paste its full address here." };
+    });
+    // fx asks for consent again only on the user-approved retry.
+    if (this.forceConsent) params.set("prompt", "consent");
+    return {
+      url: `${AUTHORIZE_URL}?${params.toString()}`,
+      instructions: "Keep the Gemini permission enabled.",
+    };
   }
 
   async exchangeToken(code: string, _state: string, redirectUri: string): Promise<OAuthCredentials> {
     const token = await requestToken({
       form: {
         grant_type: "authorization_code", code, code_verifier: this.pkce.verifier, redirect_uri: redirectUri,
-        client_id: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientSecret,
+        client_id: GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: GOOGLE_AI_ULTRA_CLIENT.clientSecret,
       },
       key: this.dpop.key, fetchImpl: this.ctrl.fetch ?? globalThis.fetch,
     }, undefined, this.ctrl.signal);
-    if (!token.scope?.split(/\s+/).includes(QUOTA_SCOPE)) {
-      throw new OAuthError("Google sign-in finished without the Gemini permission.", { kind: "device-auth", provider: PROVIDER_ID, code: "invalid_scope" });
-    }
     const { idToken: jwt, ...credential } = token;
     return { ...credential, ...identity(jwt, this.nonce), dpopKey: this.dpop.privateJwk };
   }
 }
 
-export async function refreshOpenClawCredential(credential: OAuthCredentials, signal?: AbortSignal): Promise<OAuthCredentials> {
+export async function refreshFxCredential(credential: OAuthCredentials, signal?: AbortSignal): Promise<OAuthCredentials> {
   const stored = parseDpopPrivateJwk(credential.dpopKey);
   if (!stored) throw new OAuthError(SIGN_IN_AGAIN, { kind: "token-refresh", provider: PROVIDER_ID, code: "invalid_grant", definitive: true });
   const key = await importDpopKey(stored);
   const grant: TokenGrant = {
     form: {
       grant_type: "refresh_token", refresh_token: credential.refresh,
-      client_id: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientSecret,
+      client_id: GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: GOOGLE_AI_ULTRA_CLIENT.clientSecret,
     },
     key, ...(credential.dpopNonce ? { nonce: credential.dpopNonce } : {}), fetchImpl: globalThis.fetch,
   };
@@ -211,14 +298,28 @@ export async function refreshOpenClawCredential(credential: OAuthCredentials, si
   return { ...credential, ...next, dpopKey: stored };
 }
 
-export const openClawGoogleOAuthProvider: OAuthProviderInterface = {
+export const fxGoogleOAuthProvider: OAuthProviderInterface = {
   id: PROVIDER_ID,
-  name: "Google AI Ultra (OpenClaw)",
+  name: "Google AI Ultra (fx)",
   sourceId: "omp-superkit",
   login: async callbacks => {
-    const [pkce, dpop] = await Promise.all([generatePKCE(), generateDpopKey()]);
-    const nonce = randomDpopJti();
-    return new OpenClawOAuthFlow(callbacks, pkce, dpop, nonce).login();
+    const start = async (forceConsent: boolean) => {
+      const [pkce, dpop] = await Promise.all([generatePKCE(), generateDpopKey()]);
+      const nonce = randomDpopJti();
+      return new FxGoogleOAuthFlow(callbacks, pkce, dpop, nonce, forceConsent).login();
+    };
+    try {
+      return await start(false);
+    } catch (error) {
+      if (!(error instanceof GooglePlanScopeMissing)) throw error;
+      // fx asks before a second consent screen; anything but yes keeps the failure.
+      const answer = await callbacks.onPrompt({
+        message: "Google did not grant the Gemini permission for Google AI Ultra. Retry sign-in and ask for the permission again?",
+        placeholder: "yes",
+      });
+      if (!["y", "yes"].includes(answer.trim().toLowerCase())) throw error;
+      return start(true);
+    }
   },
-  refreshToken: refreshOpenClawCredential,
+  refreshToken: refreshFxCredential,
 };
