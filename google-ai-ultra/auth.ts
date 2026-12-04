@@ -1,136 +1,93 @@
 /**
- * pi's own Google AI Ultra credential, used as-is.
+ * OpenClaw's Google AI Ultra sign-in, hosted by OMP's `/login` and credential DB.
  *
- * No sign-in runs here: the credential pi stored for the `google-ai-ultra`
- * provider is read from pi's `auth.json` and its access token is sent. When the
- * token has expired, it is renewed with pi's refresh token and DPoP key
- * (RFC 9449), exactly as pi renews it; the renewed token stays in memory and
- * pi's file is left untouched.
- *
- * The credential is read from pi's own locations: `PI_AUTH_JSON`,
- * `$PI_CONFIG_DIR/agent/auth.json`, or `~/.pi/agent/auth.json`.
+ * Returning credentials from `login` and implementing `refreshToken` lets OMP's
+ * AuthStorage own persistence, refresh leases and rotated-token writes. This
+ * module never opens a second credential file or database.
  */
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { OAuthError } from "@oh-my-pi/pi-ai/error";
+import { OAuthCallbackFlow } from "@oh-my-pi/pi-ai/oauth/callback-server";
 import {
+  generateDpopKey,
   importDpopKey,
   parseDpopPrivateJwk,
   randomDpopJti,
   signDpopProof,
+  type DpopKey,
   type DpopPrivateJwk,
-  type DpopProofClaims,
 } from "@oh-my-pi/pi-ai/oauth/dpop";
+import { generatePKCE } from "@oh-my-pi/pi-ai/oauth/pkce";
+import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderInterface } from "@oh-my-pi/pi-ai/oauth/types";
 import { isRecord } from "@oh-my-pi/pi-utils";
 
-/** pi's Google `Desktop app` client for the AI Ultra plan, approved by Google for pi only. */
-export const PI_GOOGLE_AI_ULTRA_CLIENT = {
-  clientId: "1023131902207-qip7ip8p3hl0hi4cptjkv2dkigkt03om.apps.googleusercontent.com",
-  clientSecret: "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",
+export const OPENCLAW_GOOGLE_AI_ULTRA_CLIENT = {
+  clientId: "627614795142-8cahe9iqbo1i08bqtjap2dap8gtd1p2f.apps.googleusercontent.com",
+  clientSecret: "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",
 } as const;
+export const OPENCLAW_VERSION = "2026.12.2";
 
-/** The pi release whose identity and client this extension reuses. */
-export const PI_VERSION = "1.8.0";
-
-const PROVIDER_ID = "google-ai-ultra";
+const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const QUOTA_SCOPE = "https://www.googleapis.com/auth/generative-language.peruserquota";
-const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run `pi` to sign in again.";
+const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run `/login` to sign in again.";
+const PROVIDER_ID = "google-ai-ultra";
 
-/** pi's stored OAuth credential, as `auth.json` holds it. */
-export interface PiCredential {
-  access: string;
-  refresh: string;
-  expires: number;
-  dpopKey?: DpopPrivateJwk;
-  dpopNonce?: string;
-  scope?: string;
+export function openClawUserAgent(): string {
+  return `openclaw/${OPENCLAW_VERSION}`;
 }
 
-/** The `User-Agent` pi sends: `pi/<version> (<platform>; <runtime>; <arch>)`. */
-export function piUserAgent(): string {
-  const bun = typeof process !== "undefined" ? process.versions?.bun : undefined;
-  const product = `pi/${PI_VERSION}`;
-  return bun ? `${product} (${process.platform}; bun/${bun}; ${process.arch})` : `${product} (browser)`;
-}
-
-function piAuthPath(): string {
-  const explicit = process.env.PI_AUTH_JSON?.trim();
-  if (explicit) return explicit;
-  const configDir = process.env.PI_CONFIG_DIR?.trim();
-  return configDir ? join(configDir, "agent", "auth.json") : join(homedir(), ".pi", "agent", "auth.json");
-}
-
-/** pi's stored `google-ai-ultra` credential, or undefined when pi has none. */
-export function readPiCredential(): PiCredential | undefined {
-  let data: unknown;
-  try {
-    data = JSON.parse(readFileSync(piAuthPath(), "utf8").replace(/^\uFEFF/, ""));
-  } catch {
-    return undefined;
+function accessExpiry(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new OAuthError("Google token response omitted a usable expires_in.", { kind: "validation", provider: PROVIDER_ID });
   }
-  if (!isRecord(data)) return undefined;
-  const credential = data[PROVIDER_ID];
-  if (!isRecord(credential) || credential.type !== "oauth") return undefined;
-  const access = typeof credential.access === "string" ? credential.access : "";
-  const refresh = typeof credential.refresh === "string" ? credential.refresh : "";
-  const expires = typeof credential.expires === "number" ? credential.expires : 0;
-  if (!access || !refresh) return undefined;
-  const dpopKey = parseDpopPrivateJwk(credential.dpopKey);
-  const dpopNonce = typeof credential.dpopNonce === "string" ? credential.dpopNonce : undefined;
-  const scope = typeof credential.scope === "string" ? credential.scope : undefined;
-  return {
-    access,
-    refresh,
-    expires,
-    ...(dpopKey && { dpopKey }),
-    ...(dpopNonce && { dpopNonce }),
-    ...(scope && { scope }),
-  };
+  return Date.now() + value * 1000;
 }
 
-function accessExpiry(expiresIn: unknown): number {
-  const seconds = typeof expiresIn === "number" && expiresIn > 0 ? expiresIn : 3599;
-  return Date.now() + seconds * 1000;
+function stringField(body: Record<string, unknown>, name: string): string | undefined {
+  const value = body[name];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function quotaScope(value: unknown): string {
-  if (typeof value !== "string" || !value.split(/\s+/).includes(QUOTA_SCOPE)) {
-    throw new Error("Google did not grant AI Ultra plan access to this credential. Sign in with `pi` again.");
+function requirePlanScope(body: Record<string, unknown>): void {
+  const scope = stringField(body, "scope");
+  if (scope !== undefined && !scope.split(/\s+/).includes(QUOTA_SCOPE)) {
+    throw new OAuthError("Google sign-in no longer grants Gemini access. Run `/login` and keep the Gemini permission enabled.", {
+      kind: "token-refresh", provider: PROVIDER_ID, code: "invalid_scope", definitive: true,
+    });
   }
-  return value;
 }
 
-interface TokenResponse {
-  response: Response;
-  body: Record<string, unknown>;
-  nonce: string | undefined;
-  serverTime: number;
+interface TokenGrant {
+  readonly form: Record<string, string>;
+  readonly key: DpopKey;
+  readonly nonce?: string;
+  readonly fetchImpl: NonNullable<OAuthLoginCallbacks["fetch"]>;
+}
+interface TokenResult {
+  readonly response: Response;
+  readonly body: Record<string, unknown>;
+  readonly nonce?: string;
+  readonly serverTime: number;
 }
 
-async function postToken(
-  credential: PiCredential,
-  params: Record<string, string>,
-  claims: Omit<DpopProofClaims, "htm" | "htu">,
-  signal?: AbortSignal,
-): Promise<TokenResponse> {
-  const storedKey = parseDpopPrivateJwk(credential.dpopKey);
-  if (!storedKey) throw new Error(SIGN_IN_AGAIN);
-  const proof = await signDpopProof(await importDpopKey(storedKey), { htm: "POST", htu: TOKEN_URL, ...claims });
+async function postToken(grant: TokenGrant, correction: { nonce?: string; skewMs: number }, signal?: AbortSignal): Promise<TokenResult> {
+  const refreshing = grant.form.grant_type === "refresh_token";
+  const jti = refreshing
+    ? randomDpopJti()
+    : createHash("sha256").update(grant.form.code ?? "").digest("base64url");
+  const nonce = refreshing ? correction.nonce : undefined;
+  const proof = await signDpopProof(grant.key, {
+    htm: "POST", htu: TOKEN_URL, jti,
+    ...(nonce === undefined ? {} : { nonce }),
+    ...(correction.skewMs === 0 ? {} : { iat: Math.floor((Date.now() + correction.skewMs) / 1000) }),
+  });
   const timeout = AbortSignal.timeout(30_000);
   const bounded = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  bounded.throwIfAborted();
-  // pi's token request: no explicit User-Agent, fetch's default redirect
-  // policy, and the client fields after the grant parameters.
-  const response = await fetch(TOKEN_URL, {
+  const response = await grant.fetchImpl(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", DPoP: proof },
-    body: new URLSearchParams({
-      ...params,
-      client_id: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
-      client_secret: PI_GOOGLE_AI_ULTRA_CLIENT.clientSecret,
-    }),
-    signal: bounded,
+    body: new URLSearchParams(grant.form), signal: bounded, redirect: "error",
   });
   let body: Record<string, unknown> = {};
   try {
@@ -140,93 +97,128 @@ async function postToken(
     if (!(cause instanceof SyntaxError)) throw cause;
   }
   bounded.throwIfAborted();
-  if (response.ok && Object.keys(body).length === 0) {
-    throw new Error("Google returned a malformed token response.");
-  }
+  const responseNonce = response.headers.get("DPoP-Nonce")?.trim();
   return {
-    response,
-    body,
-    nonce: response.headers.get("DPoP-Nonce")?.trim() || undefined,
-    serverTime: Math.floor(Date.parse(response.headers.get("Date") ?? "") / 1000),
+    response, body,
+    ...(responseNonce ? { nonce: responseNonce } : {}),
+    serverTime: Date.parse(response.headers.get("Date") ?? ""),
   };
 }
 
-/** Renew pi's grant with its DPoP key, retrying the two rejections Google documents. */
-export async function refreshPiCredential(credential: PiCredential, signal?: AbortSignal): Promise<PiCredential> {
-  // pi's two-retry budget: a stale nonce and a skewed clock are each fixed by
-  // one retry, in either order, never an uncertain network error.
-  const proof: { nonce?: string; iat?: number } = {
-    ...(typeof credential.dpopNonce === "string" && { nonce: credential.dpopNonce }),
+function tokenCredentials(body: Record<string, unknown>, credential?: OAuthCredentials): OAuthCredentials & { idToken?: string } {
+  const access = stringField(body, "access_token");
+  if (!access) throw new OAuthError("Google token response omitted access_token.", { kind: "validation", provider: PROVIDER_ID });
+  const refresh = stringField(body, "refresh_token") ?? credential?.refresh;
+  if (!refresh) throw new OAuthError("Google did not return a refresh token.", { kind: "token-exchange", provider: PROVIDER_ID });
+  requirePlanScope(body);
+  return {
+    ...credential, access, refresh, expires: accessExpiry(body.expires_in),
+    ...(stringField(body, "scope") ? { scope: stringField(body, "scope") } : {}),
+    ...(typeof body.refresh_token_expires_in === "number" ? { refreshExpires: Date.now() + body.refresh_token_expires_in * 1000 } : {}),
+    ...(stringField(body, "id_token") ? { idToken: stringField(body, "id_token") } : {}),
   };
-  const postRefresh = () =>
-    postToken(
-      credential,
-      { grant_type: "refresh_token", refresh_token: credential.refresh },
-      { jti: randomDpopJti(), ...proof },
-      signal,
-    );
-  let result = await postRefresh();
-  for (let retry = 0; retry < 2; retry++) {
-    if (result.body.error === "use_dpop_nonce" && result.nonce && proof.nonce !== result.nonce) {
-      proof.nonce = result.nonce;
-    } else if (result.body.error === "invalid_dpop_proof" && proof.iat === undefined && Number.isFinite(result.serverTime)) {
-      proof.iat = result.serverTime;
-    } else {
-      break;
+}
+
+async function requestToken(grant: TokenGrant, previous: OAuthCredentials | undefined, signal?: AbortSignal): Promise<OAuthCredentials & { idToken?: string }> {
+  const refreshing = grant.form.grant_type === "refresh_token";
+  let correction = { nonce: grant.nonce, skewMs: 0 };
+  let result = await postToken(grant, correction, signal);
+  if (refreshing && result.response.status === 400) {
+    const retryNonce = result.nonce;
+    if (result.body.error === "use_dpop_nonce" && retryNonce) {
+      correction = { ...correction, nonce: retryNonce };
+      result = await postToken(grant, correction, signal);
+    } else if (result.body.error === "invalid_dpop_proof" && Number.isFinite(result.serverTime)) {
+      correction = { ...correction, skewMs: result.serverTime - Date.now() };
+      result = await postToken(grant, correction, signal);
     }
-    result = await postRefresh();
   }
-  const { response, body } = result;
-  const access = typeof body.access_token === "string" ? body.access_token : "";
-  if (!response.ok || !access) {
-    if (body.error === "invalid_grant" || body.error === "unauthorized_client") throw new Error(SIGN_IN_AGAIN);
-    throw new Error(`Google token refresh failed (HTTP ${response.status}).`);
+  if (!result.response.ok || Object.keys(result.body).length === 0) {
+    const code = stringField(result.body, "error");
+    throw new OAuthError(`Google token request failed (HTTP ${result.response.status}). Run \`/login\` if the grant was rejected.`, {
+      kind: refreshing ? "token-refresh" : "token-exchange", provider: PROVIDER_ID,
+      status: result.response.status, ...(code ? { code } : {}),
+      definitive: code === "invalid_grant" || code === "unauthorized_client" || code === "invalid_scope",
+    });
   }
-  const dpopNonce = result.nonce ?? proof.nonce;
   return {
-    ...credential,
-    access,
-    refresh: typeof body.refresh_token === "string" ? body.refresh_token : credential.refresh,
-    expires: accessExpiry(body.expires_in),
-    ...(body.scope !== undefined && { scope: quotaScope(body.scope) }),
-    ...(dpopNonce && { dpopNonce }),
+    ...tokenCredentials(result.body, previous),
+    ...(result.nonce ? { dpopNonce: result.nonce } : correction.nonce ? { dpopNonce: correction.nonce } : {}),
   };
 }
 
-let renewal: { grant: string; credential: Promise<PiCredential> } | undefined;
+function identity(idToken: string | undefined, nonce: string): { accountId: string; email?: string } {
+  let claims: unknown;
+  try { claims = JSON.parse(Buffer.from(idToken?.split(".")[1] ?? "", "base64url").toString("utf8")); } catch { claims = undefined; }
+  if (!isRecord(claims)) throw new OAuthError("Google returned an invalid ID token.", { kind: "validation", provider: PROVIDER_ID });
+  const accountId = stringField(claims, "sub");
+  if (!accountId || !["https://accounts.google.com", "accounts.google.com"].includes(String(claims.iss)) ||
+      claims.aud !== OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId || claims.nonce !== nonce ||
+      typeof claims.exp !== "number" || claims.exp * 1000 < Date.now() - 60_000) {
+    throw new OAuthError("Google returned an ID token that does not match this sign-in.", { kind: "validation", provider: PROVIDER_ID });
+  }
+  return { accountId, ...(stringField(claims, "email") ? { email: stringField(claims, "email") } : {}) };
+}
 
-/**
- * A valid access token for pi's credential.
- *
- * pi's file is read on every call, so signing out or switching accounts in pi
- * takes effect here too. Only a renewal made from the same stored grant is
- * reused, and concurrent callers share one refresh, as pi's credential store
- * serializes its own.
- */
-export async function piAccessToken(signal?: AbortSignal): Promise<string> {
-  const stored = readPiCredential();
-  if (!stored) {
-    renewal = undefined;
-    throw new Error(
-      `No Google AI Ultra credential. Sign in with \`pi\` (it stores ${PROVIDER_ID} in ${piAuthPath()}).`,
-    );
+class OpenClawOAuthFlow extends OAuthCallbackFlow {
+  constructor(
+    ctrl: OAuthLoginCallbacks,
+    private readonly pkce: { verifier: string; challenge: string },
+    private readonly dpop: { key: DpopKey; privateJwk: DpopPrivateJwk },
+    private readonly nonce: string,
+  ) {
+    super(ctrl, { preferredPort: 8787, callbackHostname: "127.0.0.1", callbackPath: "/oauth2callback", timeoutMs: 600_000 });
   }
-  if (stored.expires - Date.now() > 5 * 60_000) return stored.access;
-  if (renewal?.grant === stored.refresh) {
-    const renewed = await renewal.credential;
-    if (renewed.expires - Date.now() > 60_000) return renewed.access;
+
+  async generateAuthUrl(state: string, redirectUri: string): Promise<{ url: string; instructions: string }> {
+    const url = new URL(AUTH_URL);
+    url.search = new URLSearchParams({
+      client_id: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId, redirect_uri: redirectUri, response_type: "code",
+      scope: `openid email profile ${QUOTA_SCOPE}`, code_challenge: this.pkce.challenge,
+      code_challenge_method: "S256", state, nonce: this.nonce,
+    }).toString();
+    return { url: url.toString(), instructions: "Keep the Gemini permission enabled. If the loopback page cannot load, paste its full address here." };
   }
-  const pending = refreshPiCredential(stored, signal);
-  renewal = { grant: stored.refresh, credential: pending };
-  try {
-    return (await pending).access;
-  } catch (cause) {
-    if (renewal?.credential === pending) renewal = undefined;
-    throw cause;
+
+  async exchangeToken(code: string, _state: string, redirectUri: string): Promise<OAuthCredentials> {
+    const token = await requestToken({
+      form: {
+        grant_type: "authorization_code", code, code_verifier: this.pkce.verifier, redirect_uri: redirectUri,
+        client_id: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientSecret,
+      },
+      key: this.dpop.key, fetchImpl: this.ctrl.fetch ?? globalThis.fetch,
+    }, undefined, this.ctrl.signal);
+    if (!token.scope?.split(/\s+/).includes(QUOTA_SCOPE)) {
+      throw new OAuthError("Google sign-in finished without the Gemini permission.", { kind: "device-auth", provider: PROVIDER_ID, code: "invalid_scope" });
+    }
+    const { idToken: jwt, ...credential } = token;
+    return { ...credential, ...identity(jwt, this.nonce), dpopKey: this.dpop.privateJwk };
   }
 }
 
-/** Exported for tests: forget the in-memory renewal. */
-export function resetPiCredentialCache(): void {
-  renewal = undefined;
+export async function refreshOpenClawCredential(credential: OAuthCredentials, signal?: AbortSignal): Promise<OAuthCredentials> {
+  const stored = parseDpopPrivateJwk(credential.dpopKey);
+  if (!stored) throw new OAuthError(SIGN_IN_AGAIN, { kind: "token-refresh", provider: PROVIDER_ID, code: "invalid_grant", definitive: true });
+  const key = await importDpopKey(stored);
+  const grant: TokenGrant = {
+    form: {
+      grant_type: "refresh_token", refresh_token: credential.refresh,
+      client_id: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: OPENCLAW_GOOGLE_AI_ULTRA_CLIENT.clientSecret,
+    },
+    key, ...(credential.dpopNonce ? { nonce: credential.dpopNonce } : {}), fetchImpl: globalThis.fetch,
+  };
+  const { idToken: _ignored, ...next } = await requestToken(grant, credential, signal);
+  return { ...credential, ...next, dpopKey: stored };
 }
+
+export const openClawGoogleOAuthProvider: OAuthProviderInterface = {
+  id: PROVIDER_ID,
+  name: "Google AI Ultra (OpenClaw)",
+  sourceId: "omp-superkit",
+  login: async callbacks => {
+    const [pkce, dpop] = await Promise.all([generatePKCE(), generateDpopKey()]);
+    const nonce = randomDpopJti();
+    return new OpenClawOAuthFlow(callbacks, pkce, dpop, nonce).login();
+  },
+  refreshToken: refreshOpenClawCredential,
+};

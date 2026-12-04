@@ -1,18 +1,13 @@
 /**
- * pi's message transform, ported from earendil-works/pi#12614
- * (`packages/ai/src/api/transform-messages.ts`).
+ * Transcript normalization before OpenClaw's Interactions message conversion.
  *
- * pi's version also replays `system` messages; OMP carries the prompt in
- * `Context.systemPrompt` instead, so those branches are dropped. Everything
- * else is pi's behavior, which differs from OMP's general-purpose replay
- * repairer in ways that change the bytes:
- *
- * - Thinking from another model is dropped, never demoted to visible text.
- * - Tool call ids are never rewritten; pi passes no id normalizer.
- * - A still-unanswered call gets an error result `"No result provided"` at the
- *   next assistant/user boundary or at the end, never by looking ahead.
- * - Incomplete (`error`/`aborted`) turns are skipped whole.
+ * Tool call ids are trimmed for result pairing, missing calls receive OpenClaw's
+ * error result, and failed turns follow OpenClaw's drop-or-marker classification.
  */
+const MISSING_TOOL_RESULT = "Tool call interrupted before a result was recorded; its outcome is unknown. Retry only if the operation is read-only or safe to repeat. If it may have had side effects, verify the current state first instead of repeating it.";
+const FAILED_ASSISTANT_REPLAY = "[This turn failed before it completed. Do not redo its work without confirming with the user first.]";
+const STREAM_ERROR_FALLBACK = "[assistant turn failed before producing content]";
+
 import type { AssistantMessage, ImageContent, Message, Model, TextContent, ToolCall, ToolResultMessage } from "@oh-my-pi/pi-ai";
 
 const NON_VISION_USER_IMAGE_PLACEHOLDER = "(image omitted: model does not support images)";
@@ -48,8 +43,8 @@ function downgradeUnsupportedImages(messages: Message[], model: Model): Message[
   });
 }
 
-/** pi's `transformMessages(messages, model)` with no id normalizer. */
-export function transformPiMessages(messages: Message[], model: Model): Message[] {
+/** Normalize one transcript without rewriting tool call ids. */
+export function transformOpenClawMessages(messages: Message[], model: Model): Message[] {
   const normalizedMessages = messages.map(message =>
     message.content == null ? ({ ...message, content: [] } as Message) : message,
   );
@@ -57,34 +52,31 @@ export function transformPiMessages(messages: Message[], model: Model): Message[
 
   const transformed = imageAwareMessages.map(message => {
     if (message.role !== "assistant") return message;
+    if ((message.stopReason === "error" || message.stopReason === "aborted") &&
+        !message.content.some(block => block.type === "toolCall") &&
+        !message.content.some(block => block.type === "text" && block.text.trim() && block.text.trim() !== STREAM_ERROR_FALLBACK)) {
+      return { ...message, content: [] };
+    }
     const isSameModel =
       message.provider === model.provider && message.api === model.api && message.model === model.id;
     const content = message.content.flatMap(block => {
       if (block.type === "thinking") {
-        // Foreign thinking is dropped: its signature only validates on the model
-        // that produced it, and replaying the readable text makes the new model
-        // treat it as part of the visible reply.
-        if (!isSameModel) return [];
-        // Signed thinking replays even when its text is empty; OMP keeps redacted
-        // Anthropic reasoning in a separate block type that never reaches Google.
-        if (block.thinkingSignature) return block;
-        if (!block.thinking || block.thinking.trim() === "") return [];
-        return block;
+        if (!isSameModel && message.api === "anthropic-messages") return [];
+        if (isSameModel && block.thinkingSignature) return block;
+        if (!block.thinking.trim()) return [];
+        return isSameModel ? block : { type: "text" as const, text: block.thinking };
       }
       if (block.type === "text") return isSameModel ? block : { type: "text" as const, text: block.text };
       if (block.type === "toolCall") {
-        if (!isSameModel && block.thoughtSignature) {
-          const { thoughtSignature: _dropped, ...rest } = block;
-          return rest;
-        }
-        return block;
+        const { thoughtSignature: _dropped, ...unsigned } = block;
+        return { ...(isSameModel ? block : unsigned), id: block.id.trim() };
       }
       return block;
     });
     return { ...message, content };
   });
 
-  // Second pass: synthetic results for orphaned tool calls, in pi's order.
+  // Second pass: synthetic results for orphaned tool calls, in transcript order.
   const result: Message[] = [];
   let pendingToolCalls: ToolCall[] = [];
   let existingToolResultIds = new Set<string>();
@@ -95,7 +87,7 @@ export function transformPiMessages(messages: Message[], model: Model): Message[
         role: "toolResult",
         toolCallId: call.id,
         toolName: call.name,
-        content: [{ type: "text", text: "No result provided" }],
+        content: [{ type: "text", text: MISSING_TOOL_RESULT }],
         isError: true,
         timestamp: Date.now(),
       } as ToolResultMessage);
@@ -107,8 +99,15 @@ export function transformPiMessages(messages: Message[], model: Model): Message[
   for (const message of transformed) {
     if (message.role === "assistant") {
       closePendingToolCalls();
-      // An errored or aborted turn is not replayed: it may hold partial content.
-      if (message.stopReason === "error" || message.stopReason === "aborted") continue;
+      if (message.stopReason === "error" || message.stopReason === "aborted") {
+        const hasCalls = message.content.some(block => block.type === "toolCall");
+        const hasVisibleText = message.content.some(block =>
+          block.type === "text" && block.text.trim() && block.text.trim() !== STREAM_ERROR_FALLBACK,
+        );
+        if (hasCalls || !hasVisibleText) continue;
+        result.push({ ...message, content: [{ type: "text", text: FAILED_ASSISTANT_REPLAY }] });
+        continue;
+      }
       const calls = message.content.filter((block): block is ToolCall => block.type === "toolCall");
       if (calls.length > 0) {
         pendingToolCalls = calls;
@@ -116,8 +115,9 @@ export function transformPiMessages(messages: Message[], model: Model): Message[
       }
       result.push(message);
     } else if (message.role === "toolResult") {
-      existingToolResultIds.add(message.toolCallId);
-      result.push(message);
+      const toolCallId = message.toolCallId.trim();
+      existingToolResultIds.add(toolCallId);
+      result.push(toolCallId === message.toolCallId ? message : { ...message, toolCallId });
     } else if (message.role === "user") {
       // A new user turn interrupts tool flow.
       closePendingToolCalls();

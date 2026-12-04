@@ -1,199 +1,160 @@
 /**
- * The Interactions request body exactly as earendil-works/pi#12614 builds it.
- *
- * pi's `buildRequest`/`convertMessages` (packages/ai/src/api/google-interactions.ts)
- * are reproduced field for field so the endpoint receives the same bytes from
- * the same transcript:
- *
- * - `model`, `store: false`, `stream: true`.
- * - `system_instruction`: the prompt text, text blocks joined with "\n".
- * - `tools`: `{ type: "function", name, description, parameters }`, the declared
- *   JSON schema unmodified (pi passes `tool.parameters` through; only strict
- *   mode rewrites it, and the interactions API does not use strict).
- * - `generation_config` omitted entirely when empty, else `thinking_level`,
- *   `thinking_summaries: "auto"`, `max_output_tokens`, `tool_choice`.
- * - `input`: user_input / thought / model_output / function_call /
- *   function_result steps with pi's exact merge and sentinel rules.
- *
- * Unpaired surrogates are removed (pi's `sanitizeSurrogates`), not replaced.
+ * OpenClaw PR #208947's Google Interactions request body.
+ * The message conversion preserves OpenClaw's ordered thought, output and tool
+ * steps; Pi-only signatures, output caps and result coercions are not applied.
  */
-import type { Context, ImageContent, Model, TextContent, Tool } from "@oh-my-pi/pi-ai";
+import type { Context, ImageContent, Model, SimpleStreamOptions, Tool } from "@oh-my-pi/pi-ai";
 import type { GoogleInteractionsOptions } from "@oh-my-pi/pi-ai/providers/google-interactions";
-import { arkToWireSchema, isArkSchema } from "@oh-my-pi/pi-ai/utils/schema";
-import { clampMaxTokensToContext, estimateContextTokens } from "./estimate";
-import { transformPiMessages } from "./transform";
+import { googleToolParameters, mapGoogleToolArguments } from "./tool-parameters";
+import { transformOpenClawMessages } from "./transform";
 
-/** Signature Google documents for replaying function calls the model did not sign. */
 export const SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
 
 type WireText = { type: "text"; text: string };
 type WireImage = { type: "image"; mime_type: string; data: string };
-type WireContent = WireText | WireImage;
-
-export type PiInteractionStep =
-  | { type: "user_input"; content: WireContent[] }
+export type OpenClawInteractionStep =
+  | { type: "user_input"; content: (WireText | WireImage)[] }
   | { type: "thought"; signature?: string; summary?: WireText[] }
   | { type: "function_call"; id: string; name: string; arguments: Record<string, unknown> }
-  | { type: "function_result"; call_id: string; name: string; result: string | WireContent[]; is_error?: true }
+  | { type: "function_result"; call_id: string; name: string; result: unknown; is_error: boolean }
   | { type: "model_output"; content: WireText[] };
 
-export interface PiInteractionsRequest {
+export interface OpenClawInteractionsRequest {
   model: string;
-  store: false;
-  stream: true;
+  input: OpenClawInteractionStep[];
   system_instruction?: string;
   tools?: { type: "function"; name: string; description: string; parameters: unknown }[];
   generation_config?: {
-    thinking_level?: string;
-    thinking_summaries?: "auto";
+    temperature?: number;
+    top_p?: number;
+    seed?: number;
     max_output_tokens?: number;
+    stop_sequences?: string[];
+    thinking_level?: string;
+    thinking_summaries?: "auto" | "none";
     tool_choice?: unknown;
   };
-  input: PiInteractionStep[];
+  store: false;
+  stream: true;
 }
 
-/**
- * pi sends a tool's declared JSON Schema untouched (`getJsonSchemaToolParameters(tool, false)`).
- * OMP tool declarations may carry an ArkType schema, which has no JSON form
- * until converted; those are converted once, then sent as declared.
- */
-function piToolDeclaration(tool: Tool) {
+function openClawToolDeclaration(tool: Tool) {
   return {
     type: "function" as const,
     name: tool.name,
-    description: tool.description,
-    parameters: isArkSchema(tool.parameters) ? arkToWireSchema(tool.parameters) : tool.parameters,
+    description: tool.description || "",
+    parameters: googleToolParameters(tool.parameters),
   };
 }
 
-/**
- * pi sends `toolChoice` verbatim; its vocabulary is the string forms only. The
- * host's named-tool form (`{ mode: "ANY", allowedFunctionNames }`) has no pi
- * counterpart, so it keeps this API's documented allow-list shape.
- */
-function piToolChoice(choice: NonNullable<GoogleInteractionsOptions["toolChoice"]>): unknown {
+function openClawToolChoice(choice: NonNullable<GoogleInteractionsOptions["toolChoice"]>): unknown {
   if (typeof choice === "string") return choice;
   return { allowed_tools: { mode: "any", tools: [...choice.allowedFunctionNames] } };
 }
 
-/** pi's `sanitizeSurrogates`: drop unpaired surrogates instead of replacing them. */
 export function sanitizeSurrogates(text: string): string {
   return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
 }
 
-function convertContent(content: TextContent | ImageContent): WireContent {
-  return content.type === "text"
-    ? { type: "text", text: sanitizeSurrogates(content.text) }
-    : { type: "image", mime_type: content.mimeType, data: content.data };
+function convertText(text: string): WireText {
+  return { type: "text", text: sanitizeSurrogates(text) || " " };
 }
 
-function convertMessages(model: Model<"google-interactions">, context: Context): PiInteractionStep[] {
-  const steps: PiInteractionStep[] = [];
-  // pi passes no id normalizer here, so tool call ids replay verbatim.
-  for (const message of transformPiMessages(context.messages, model)) {
-    // pi's converter emits steps for user, assistant and toolResult only.
+function convertImage(content: ImageContent): WireImage {
+  return { type: "image", mime_type: content.mimeType, data: content.data };
+}
+
+function convertMessages(model: Model<"google-interactions">, context: Context): OpenClawInteractionStep[] {
+  const steps: OpenClawInteractionStep[] = [];
+  for (const message of transformOpenClawMessages(context.messages, model)) {
     if (message.role === "user") {
-      const content =
-        typeof message.content === "string"
-          ? [{ type: "text" as const, text: sanitizeSurrogates(message.content) }]
-          : message.content.map(convertContent);
-      if (content.length > 0) steps.push({ type: "user_input", content });
-    } else if (message.role === "assistant") {
-      let signed = false;
-      for (const block of message.content) {
-        if (block.type === "thinking") {
-          signed ||= Boolean(block.thinkingSignature);
-          steps.push({
-            type: "thought",
-            ...(block.thinkingSignature && { signature: block.thinkingSignature }),
-            ...(block.thinking.trim() && {
-              summary: [{ type: "text", text: sanitizeSurrogates(block.thinking) }],
-            }),
-          });
-        } else if (block.type === "text") {
-          if (!block.text) continue;
-          const previous = steps.at(-1);
-          const text = { type: "text" as const, text: sanitizeSurrogates(block.text) };
-          if (previous?.type === "model_output") previous.content = [...(previous.content ?? []), text];
-          else steps.push({ type: "model_output", content: [text] });
-        } else if (block.type === "toolCall") {
-          // Gemini rejects a current-turn call without a signed thought before it.
-          if (!signed) {
-            steps.push({ type: "thought", signature: SKIP_THOUGHT_SIGNATURE });
-            signed = true;
-          }
-          steps.push({ type: "function_call", id: block.id, name: block.name, arguments: block.arguments });
-        }
-      }
-    } else if (message.role === "toolResult") {
-      const images = message.content.filter((item): item is ImageContent => item.type === "image");
-      const text = message.content
-        .filter((item): item is TextContent => item.type === "text")
-        .map(item => item.text)
-        .join("\n");
+      const parts = typeof message.content === "string" ? [{ type: "text" as const, text: message.content }] : message.content;
+      const content = parts.map(item => item.type === "text" ? convertText(item.text) : convertImage(item));
+      steps.push({ type: "user_input", content: content.length > 0 ? content : [{ type: "text", text: " " }] });
+      continue;
+    }
+    if (message.role === "toolResult") {
       steps.push({
         type: "function_result",
         call_id: message.toolCallId,
-        name: message.toolName,
-        result:
-          images.length > 0
-            ? [
-                ...(text ? [{ type: "text" as const, text: sanitizeSurrogates(text) }] : []),
-                ...images.map(convertContent),
-              ]
-            : sanitizeSurrogates(text),
-        ...(message.isError && { is_error: true as const }),
+        name: message.toolName || "tool",
+        result: message.content.map((item): WireText | WireImage => item.type === "image"
+          ? convertImage(item)
+          : { type: "text", text: sanitizeSurrogates(item.text) }),
+        is_error: message.isError,
       });
+      continue;
     }
+    if (message.role !== "assistant" || message.stopReason === "error") continue;
+    if (message.content.length === 1 && message.content[0]?.type === "text" &&
+        message.content[0].text.includes("[assistant turn failed before producing content]")) continue;
+
+    let pendingText: string[] = [];
+    const flushText = () => {
+      if (pendingText.length === 0) return;
+      steps.push({ type: "model_output", content: [{ type: "text", text: pendingText.join("\n\n") }] });
+      pendingText = [];
+    };
+    for (const block of message.content) {
+      if (block.type === "thinking") {
+        flushText();
+        if (block.thinkingSignature) {
+          steps.push({
+            type: "thought", signature: block.thinkingSignature,
+            ...(block.thinking.trim() ? { summary: [{ type: "text", text: sanitizeSurrogates(block.thinking) }] } : {}),
+          });
+        }
+      } else if (block.type === "text") {
+        if (block.text.trim()) pendingText.push(sanitizeSurrogates(block.text));
+      } else if (block.type === "toolCall") {
+        flushText();
+        if (block.thoughtSignature && block.thoughtSignature !== SKIP_THOUGHT_SIGNATURE &&
+            !message.content.some(candidate => candidate.type === "thinking")) {
+          steps.push({ type: "thought", signature: block.thoughtSignature });
+        }
+        steps.push({
+          type: "function_call", id: block.id, name: block.name,
+          arguments: mapGoogleToolArguments(context.tools, block.name, block.arguments, "encode"),
+        });
+      }
+    }
+    flushText();
   }
   return steps;
 }
 
-/**
- * pi's `buildRequest`. OMP carries the prompt as `Context.systemPrompt`
- * blocks, which pi's `getSystemMessageText` would render as the message
- * content plus its sections, non-empty parts joined with a blank line.
- */
-export function buildPiInteractionsRequest(
+export function buildOpenClawInteractionsRequest(
   model: Model<"google-interactions">,
   context: Context,
-  options: GoogleInteractionsOptions = {},
-): PiInteractionsRequest {
-  // pi renders a system message as its content plus each section, joining the
-  // non-empty parts with a blank line (`getSystemMessageText`).
-  const systemInstruction = (context.systemPrompt ?? []).filter(part => part.length > 0).join("\n\n");
-  // pi resolves tools through an ordered name-keyed map: a later declaration
-  // replaces the earlier one but keeps its position.
-  const roster = new Map<string, Tool>();
-  for (const tool of context.tools ?? []) roster.set(tool.name, tool);
-  const tools = [...roster.values()].map(piToolDeclaration);
-
-  const generationConfig: NonNullable<PiInteractionsRequest["generation_config"]> = {};
-  if (options.thinkingLevel) {
-    // pi's `thinking_level` is its lowercase level name (`low`, `xhigh`); the
-    // host maps efforts to Google's enum casing, so lower it back.
-    generationConfig.thinking_level = options.thinkingLevel.toLowerCase();
-    generationConfig.thinking_summaries = "auto";
+  options: GoogleInteractionsOptions & Pick<SimpleStreamOptions, "disableReasoning" | "reasoning" | "stopSequences"> & { seed?: number } = {},
+): OpenClawInteractionsRequest {
+  const generationConfig: NonNullable<OpenClawInteractionsRequest["generation_config"]> = {};
+  if (options.temperature !== undefined) generationConfig.temperature = options.temperature;
+  if (options.topP !== undefined) generationConfig.top_p = options.topP;
+  if (options.seed !== undefined) generationConfig.seed = options.seed;
+  if (options.maxTokens !== undefined) generationConfig.max_output_tokens = options.maxTokens;
+  if (options.stopSequences && options.stopSequences.length > 0) generationConfig.stop_sequences = options.stopSequences;
+  if (model.reasoning) {
+    const selected = options.reasoning ?? options.thinkingLevel;
+    const disabled = options.disableReasoning === true || selected === undefined;
+    const normalized = selected?.toLowerCase();
+    const level = disabled
+      ? model.thinking?.efforts[0]
+      : normalized === "xhigh" || normalized === "max" ? "high" : normalized;
+    generationConfig.thinking_summaries = disabled || options.hideThinkingSummary ? "none" : "auto";
+    if (level) generationConfig.thinking_level = level;
   }
-  // pi's simple options always send a cap: the caller's, else the model's,
-  // fitted into the context window with pi's margins.
-  generationConfig.max_output_tokens = clampMaxTokensToContext(
-    // A row without a window has no room to fit; pi's rows always carry one.
-    model.contextWindow ?? 0,
-    // pi estimates the transcript's own tool declarations, not the wire objects.
-    estimateContextTokens(context.messages, systemInstruction, context.tools),
-    // A row without a cap lets the upstream decide, as pi's rows never do.
-    options.maxTokens ?? model.maxTokens ?? Number.MAX_SAFE_INTEGER,
-  );
-  if (tools.length > 0 && options.toolChoice) generationConfig.tool_choice = piToolChoice(options.toolChoice);
+  if (options.toolChoice) generationConfig.tool_choice = openClawToolChoice(options.toolChoice);
 
+  const systemInstruction = (context.systemPrompt ?? []).filter(part => part.length > 0).join("\n\n");
+  const tools = context.tools?.map(openClawToolDeclaration);
   return {
     model: model.id,
+    input: convertMessages(model, context),
+    ...(systemInstruction ? { system_instruction: sanitizeSurrogates(systemInstruction) } : {}),
+    ...(tools && tools.length > 0 ? { tools } : {}),
+    ...(Object.keys(generationConfig).length > 0 ? { generation_config: generationConfig } : {}),
     store: false,
     stream: true,
-    ...(systemInstruction && { system_instruction: sanitizeSurrogates(systemInstruction) }),
-    ...(tools.length > 0 && { tools }),
-    ...(Object.keys(generationConfig).length > 0 && { generation_config: generationConfig }),
-    input: convertMessages(model, context),
   };
 }
