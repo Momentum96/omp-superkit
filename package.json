@@ -1,6 +1,6 @@
 {
   "name": "omp-superkit",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Model-specific prompts, code mode, and native Super Work workflows for Oh My Pi (OMP).",
   "type": "module",
   "repository": {
@@ -44,6 +44,9 @@
     "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts"
   },
   "devDependencies": {
+    "@oh-my-pi/pi-ai": "19.4.1",
+    "@oh-my-pi/pi-catalog": "19.4.1",
+    "@oh-my-pi/pi-utils": "19.4.1",
     "@types/bun": "^1.4.4",
     "typescript": "^7.0.2"
   }
