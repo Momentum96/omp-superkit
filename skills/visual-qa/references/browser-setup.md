@@ -33,7 +33,7 @@ hold within the run without removing unrelated routes.
 
 Collect scenario-scoped console, error and relevant request evidence. Follow the [diagnostic cursor workflow](skill://browser/references/network.md#cursor-based-console-and-error-evidence): start before navigation or the action under test, retain starting/final cursors and eviction metadata when exposed, and report uncertain coverage rather than a clean-console PASS. Do not clear shared diagnostic history or invent missing cursors.
 
-Use [network evidence](skill://browser/references/network.md#har-chromium-traces-and-step-records) for required HAR, wire bodies or Chromium traces, and the response-before-click recipe in `skill://debugging/references/tools/browser-qa.md`. Begin capture before the trigger, record body truncation and keep the scenario/action journal separately. Page-readable data is not a captured HAR body. Store auth-bearing evidence privately. Missing log, wire-body, trace, emulation or frame capability blocks the affected requirement; a clean DOM snapshot cannot establish a clean console or screenshot.
+Use [network evidence](skill://browser/references/network.md#har-chromium-traces-and-step-records) for required HAR, wire bodies or Chromium traces, and [subscribe before triggering the response](skill://browser/references/network.md#subscribe-before-the-triggering-action). Record body truncation and keep the scenario/action journal separately. Page-readable data is not a captured HAR body. Store auth-bearing evidence privately. Missing log, wire-body, trace, emulation or frame capability blocks the affected requirement; a clean DOM snapshot cannot establish a clean console or screenshot.
 
 ## Native or unsupported browser
 

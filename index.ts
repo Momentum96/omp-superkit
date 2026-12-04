@@ -12,7 +12,7 @@
  * Invoke /super <task> or the specialised /super-* commands.
  * Additional commands: /web-browser, /debugging, /review-work, /eval-integrity,
  * /visual-qa, /visualize, /frontend, /data-scientist, /remove-ai-slops,
- * /reflection, /init-deep and /refactor. These do not implicitly arm SUPER.
+ * /reflection and /refactor. These do not implicitly arm SUPER.
  * All models share one compact SUPER policy; provider hooks refresh stale
  * policy blocks without changing model-specific working profiles.
  * The prompts/super*.md templates support native discovery.

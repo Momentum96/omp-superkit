@@ -1,6 +1,6 @@
 # OMP visual runtime
 
-Source: upstream frontend workflow, adapted to native OMP APIs. For interactive web work, read `skill://browser` and `help://eval/browser`; for scoped capture and evidence, use [browser setup](skill://visual-qa/references/browser-setup.md). Static URLs use `read`; native windows or an authorized desktop fallback use `help://eval/computer`. Follow host routing and approvals. Managed Chromium is project-shared; authenticated work needs an authorized real-session relay/CDP route. Do not import OmOWright/BrowserSkill, copy profiles or automatically install/enable the optional relay.
+Source: upstream frontend workflow, adapted to native OMP APIs. Use `skill://browser` for source and connection routing, and [browser setup](skill://visual-qa/references/browser-setup.md) for scoped capture and evidence, including native windows and authorized desktop fallback. Do not import OmOWright/BrowserSkill.
 
 For delegated source capture, interaction or browser QA, follow [delegated page work](../../browser/SKILL.md#delegated-page-work) and include the applicable capture matrix and semantic checks in the child brief.
 

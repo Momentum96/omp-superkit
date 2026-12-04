@@ -47,7 +47,7 @@ Static operations have separate triggers: read [native binary](references/runtim
 | Native binary without source | [native binary](references/runtimes/native-binary.md) |
 | Bundled application source extraction | [bundled JS binary](references/runtimes/bundled-js-binary.md) |
 
-Read a specialist's reference only after choosing that tool for a concrete hypothesis; tool availability is not a reason to install or invoke it:
+Read a specialist's reference only when the tool can answer a concrete hypothesis. Verify its installed capability before use; availability is not a reason to install or invoke it. For instrumentation or a task-owned process, use the common [setup](references/methodology/00-setup.md) and [cleanup](references/methodology/09-cleanup.md) guidance:
 
 - Structured debugger launch/attach: [DAP](references/tools/dap.md).
 - Browser reproduction or browser QA: [browser QA](references/tools/browser-qa.md); use the actual installed browser skills and real rendered surface.

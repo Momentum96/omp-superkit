@@ -152,7 +152,7 @@ When an explicit performance/audit request or existing project audit gate applie
 
 ## Ruleset 3 — ui-ux-db (`references/ui-ux-db/`)
 
-`README.md` documents the search CLI and the master-plus-overrides persistence pattern. Set `SKILL_DIR` to the observed absolute directory containing this skill's `SKILL.md` (resolve `skill://frontend` with `read`); OMP does not set this shell variable automatically. The CLI finds `data/` relative to its script, regardless of the working directory. Run it from the user's project directory (`--persist` writes `design-system/` into the current directory) and keep `-B` so no bytecode lands inside the skill directory:
+`README.md` documents the search CLI and the master-plus-overrides persistence pattern. The CLI finds `data/` relative to its script, regardless of the working directory. Run it from the user's project directory (`--persist` writes `design-system/` into the current directory) and keep `-B` so no bytecode lands inside the skill directory:
 
 ```bash
 python3 -B "$SKILL_DIR/references/ui-ux-db/scripts/search.py" "<query>" --design-system -p "Project"   # full design-system generation

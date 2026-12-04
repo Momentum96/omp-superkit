@@ -105,7 +105,7 @@ const workflows: readonly Workflow[] = [
   ] as const).map(([name, nativeKeyword]) => ({
     name, nativeKeyword, pattern: new RegExp(invocationStart + name + workflowEnd, "i"),
   })),
-  ...["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "init-deep", "refactor"].map(name => ({
+  ...["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "refactor"].map(name => ({
     name, pattern: new RegExp(invocationStart + name + String.raw`(?=\s|$)`, "i"),
   })),
 ];

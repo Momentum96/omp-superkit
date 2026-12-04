@@ -62,7 +62,8 @@ omp -e ./omp-superkit
 - **코드·리뷰:** `/debugging`, `/programming`, `/review-work`, `/refactor`. 구조 검색과 언어 서버 작업에는 기본 `ast_grep`, `ast_edit`, `lsp` 도구를 사용합니다.
 - **UI·평가:** `/frontend`, `/visual-qa`, `/visualize`, `/data-scientist`, `/eval-integrity`
 - **브라우저·데스크톱:** `/web-browser`는 OMP의 네이티브 브라우저 Eval API를 사용합니다. 데스크톱 작업에는 OMP의 `computer` 프렐류드(`help://eval/computer`)를 사용합니다. 기본 `/browser`·`/computer` 제어 명령은 그대로입니다. 접근이 막힌 출처, 아카이브, 플랫폼 콘텐츠는 [출처 검증 참고자료](skills/browser/references/source-evidence.md)를 확인하세요.
-- **세션·메모리:** `/init-deep`, `/reflection`
+- **저장소 지침:** 루트 `AGENTS.md`는 OMP 기본 `/init`으로 생성합니다. 기존 지침을 갱신할 때는 먼저 읽고 사용자가 작성한 규칙을 보존합니다. 하위 `AGENTS.md`는 별도 규칙이 필요한 곳에만 두고 상위 지침을 반복하지 않습니다. 문서에 적은 명령과 경로는 실제로 확인합니다.
+- **세션·메모리:** `/reflection`
 
 상세 지침은 [skills/](skills/)에서 확인합니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
 
