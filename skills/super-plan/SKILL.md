@@ -18,7 +18,7 @@ Identify affected users or consumers, the requested ideal state (`IS-n`), and th
 
 Research discoverable facts before asking. For each remaining fork, distinguish an evidence-backed ordinary default from an owner decision: a material product contract, external constraint, irreversible consequence or unapproved spend cannot be silently chosen. State the recommendation, its reason and what changes with the answer. Do not manufacture questions about constraints already settled by the request or repository.
 
-For external evidence, use `web_search` for discovery and `read` for known static sources. Read `skill://browser` when the fact requires rendering, interaction or an authorized account view; read `skill://ultimate-browsing` for blocked/incomplete sources, archives or platform-specific reading. These conditional reads also apply on direct native skill activation; they do not select an execution workflow.
+For external evidence, use `web_search` for discovery and `read` for known static sources. Read `skill://browser` when the fact requires rendering, interaction or an authorized account view; read `skill://browser/references/source-evidence.md` for blocked, incomplete, historical or platform-specific sources. These conditional reads also apply on direct native skill activation; they do not select an execution workflow.
 
 For delegated evidence gathering, give the child its exact source question, needed references, allowed reads and expected citations or captures. Apply [delegated page work](../browser/SKILL.md#delegated-page-work) to browser assignments within read-only planning permissions; unavailable required access remains an evidence gap.
 

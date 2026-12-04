@@ -28,7 +28,10 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 
 ## Before writing: simplify and choose the shape
 
-**Debloat the proposed change, not the branch.** Before editing, apply [subtract-before-you-add](skill://subtract-before-you-add). Report unrelated cleanup instead of editing it. For repeated transformations or reproductions, reuse the project's tools or `skill://ast-grep` where they fit; don't create a script by default.
+**Debloat the proposed change, not the branch.** Before editing, apply [subtract-before-you-add](skill://subtract-before-you-add). Report unrelated cleanup instead of editing it. Reuse project tools for repeatable transformations or reproductions instead of writing a script by default.
+
+- **Structural search and edits:** Use native `ast_grep` and `ast_edit` with their live schemas. The `$$$` capture is lazy and does not backtrack; reshape the pattern if it must split at a later match. Use LSP for symbol-aware changes, not a structural match that happens to spell the same name.
+- **LSP recovery:** Check server status and the project's existing configuration first. An empty result while indexing or after startup failure is not proof of absence. Verify on a real source file before retrying the original operation. If the server is unavailable, report the gap and use read-only text or AST inspection where safe. Do not invent configuration schemas. Obtain explicit authorization before installing packages or changing user-level settings.
 
 **Compare designs when ownership is at stake.** Trace where data is created, who can change it, and who consumes it. When plausible designs put a boundary or mutable state under different owners, sketch their core types, call contracts, and state ownership. Prefer the design with one owner per fact and fewer assumptions for callers. If the same workaround keeps coming back, compare the present shape with one built around the new requirement; that comparison is not permission for a rewrite. A local function change needs no design document. If the request is for a plan or comparison only, leave product files untouched.
 

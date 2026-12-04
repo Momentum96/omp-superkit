@@ -66,7 +66,7 @@ Use the advertised native task schema. Keep one hypothesis per independent evide
 
 Use scout for read-only discovery; senior-task for difficult investigation when listed, otherwise omit agent. No categories; pass `model` only as an exact ID the live task schema advertises as approved. Each task receives full bug context, its hypothesis, exact allowed paths, source references, no-edit constraints, and bounded acceptance. The default worker may create a repro only in its explicitly owned paths.
 
-For browser reproductions, follow [delegated page work](../../../browser/SKILL.md#delegated-page-work). Add `skill://debugging/references/tools/browser-qa.md` to the Reproduction Engineer's brief: register the exact response wait before the triggering click, then capture semantic postconditions, screenshots and console/network evidence. One owner drives shared browser state; a public managed repro cannot prove an authenticated criterion. Keep native GUI reproduction on `skill://computer-use`.
+For browser reproductions, follow [delegated page work](../../../browser/SKILL.md#delegated-page-work). Add `skill://debugging/references/tools/browser-qa.md` to the Reproduction Engineer's brief: register the exact response wait before the triggering click, then capture semantic postconditions, screenshots and console/network evidence. One owner drives shared browser state; a public managed repro cannot prove an authenticated criterion. Use native Eval `computer` for desktop reproduction (`help://eval/computer`).
 
 Concrete invocation shape after inspecting the actual repo and task schema:
 

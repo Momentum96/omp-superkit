@@ -25,7 +25,7 @@ This port owns its design knowledge locally; never route to disabled design-fami
 
 The state-and-flow brief and visual QA handoff below apply to changed behavior on the real surface, including native UI. They do not bring web-only design, build or audit requirements into a native project.
 
-Read `references/runtime.md` before browser, image generation or audit setup, including delegation of those operations. Interactive web work loads `skill://browser` for the native Eval prelude under active host routing; static URLs use `read`, native surfaces use `skill://computer-use`. Generated concepts use the actual `generate_image` schema, never provider-specific flags. Load `references/design/component-catalogs.md` when interaction/ambience anchors have no fit or a project registry/tone calls for it. All embedded third-party files are reference material, not callable skills or agent types.
+Read `references/runtime.md` before setting up or delegating browser work, image generation or audits. Load `references/design/component-catalogs.md` when interaction/ambience anchors have no fit or a project registry/tone calls for it. All embedded third-party files are reference material, not callable skills or agent types.
 
 ## Phase 0 — Route (before any UI work)
 
@@ -204,7 +204,7 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 | Situation | Load |
 |---|---|
 | Brand/style not among the 70 in `references/design/`, or the user says "Open Design" | external design research with `read` for static sources or `skill://browser` for native Eval interaction/rendering under host routing; record provenance |
-| Driving a browser for the Design QA phase | `skill://visual-qa` plus `skill://browser` (native Eval web route), or `skill://computer-use` (native surfaces or a legitimate selected fallback) |
+| Driving a browser or native app for the Design QA phase | `skill://visual-qa` plus `skill://browser` for the native Eval web route. For desktop work, use the native Eval `computer` contract. |
 | Pure TypeScript/logic work with zero visual surface | Follow the project's coding guidance; load only relevant skills actually listed by OMP. |
 
 ## Activation

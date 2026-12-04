@@ -101,7 +101,7 @@ Retain these receipt names and fields when recording delegated completion. They 
 
 `FullyDone` means a claim has confirmed verification and its acceptance evidence is present; only `confirmed` permits `[x]`. Missing or inconclusive evidence is not a pass. Applicable adversarial evidence includes risks such as `stale_state`, `dirty_worktree` and `misleading_success_output` when triggered by the task.
 
-Browser acceptance uses `skill://browser` and native Eval under active host routing; `skill://visual-qa/references/browser-setup.md` supplies scoped captures and console/network/HAR evidence. Public managed Chromium is project-shared; signed-in criteria require an authorized real-session relay/CDP route, never a profile clone. Native surfaces or a legitimate selected fallback use `skill://computer-use`. Optional relay setup is not an automatic prerequisite.
+Browser acceptance uses `skill://browser` and native Eval under active host routing; `skill://visual-qa/references/browser-setup.md` supplies scoped captures and console/network/HAR evidence. Public managed Chromium is project-shared; signed-in criteria require an authorized real-session relay/CDP route, never a profile clone. Native desktop work uses Eval `computer` under the host's approvals. Optional relay setup is not an automatic prerequisite.
 
 For a changed multi-screen UI flow, consider the visual QA [representative playthrough](../visual-qa/references/behaviour-evidence.md#representative-playthrough) without substituting it for the plan's acceptance matrix. When checks need a long-lived task-owned server, follow the [native service lifecycle](../super-loop/references/omp-contract.md#task-owned-services) and attach its cleanup or authorized handoff receipt.
 

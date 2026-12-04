@@ -59,12 +59,12 @@ omp -e ./omp-superkit
 
 其他入口：
 
-- **代码与审查：** `/debugging`、`/programming`、`/review-work`、`/ast-grep`、`/lsp-setup`、`/refactor`
+- **代码与审查：** `/debugging`、`/programming`、`/review-work`、`/refactor`。结构搜索和语言服务器操作使用原生 `ast_grep`、`ast_edit` 和 `lsp` 工具。
 - **UI 与评估：** `/frontend`、`/visual-qa`、`/visualize`、`/data-scientist`、`/eval-integrity`
-- **浏览器与桌面：** `/web-browser`、`/ultimate-browsing`、`/computer-use` 使用 OMP 的原生 Eval API 和权限；OMP 自带的 `/browser`、`/computer` 控制保持不变。
-- **会话与记忆：** `/coding-agent-sessions`、`/init-deep`、`/reflection`、`/memory-advisor`
+- **浏览器与桌面：** `/web-browser` 使用 OMP 的原生浏览器 Eval API。桌面操作使用 OMP 原生的 `computer` 接口（`help://eval/computer`）。OMP 自带的 `/browser`、`/computer` 控制保持不变。遇到访问受限的来源、存档或平台内容，请参阅[来源证据](skills/browser/references/source-evidence.md)。
+- **会话与记忆：** `/init-deep`、`/reflection`
 
-详细说明见 [skills/](skills/)。跨产品会话发现需要 Python 3.11+；OMP 会话历史和摘要使用原生 Eval `archive` 查看。
+详细说明见 [skills/](skills/)。OMP 会话历史和摘要使用原生 Eval `archive`（`help://eval/archive`）查看。
 
 ## 提示词与代码模式
 

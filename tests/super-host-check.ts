@@ -925,7 +925,8 @@ async function checkExistingSuper(): Promise<void> {
         assert.equal(sources.get(name), "extension", `discoverable SUPER command: /${name}`);
         assert.equal(sources.get(`skill:${name}`), "skill", `discoverable native SUPER skill: /skill:${name}`);
       }
-      for (const name of ["ulw", "ultrawork", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw"]) {
+      assert.equal(sources.get("computer"), "builtin", "OMP's native /computer command must remain available");
+      for (const name of ["ulw", "ultrawork", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw", "hyperplan", "memory-advisor", "ultimate-browsing", "computer-use", "coding-agent-sessions", "ast-grep", "lsp-setup"]) {
         assert(!names.has(name), `retired command must not be discoverable: /${name}`);
         assert(!names.has(`skill:${name}`), `retired skill must not be discoverable: /skill:${name}`);
       }
@@ -936,7 +937,7 @@ async function checkExistingSuper(): Promise<void> {
     if (!entry.isDirectory()) continue;
     assert(new RegExp(`^\\s*- ${entry.name}(?: \\(|:)`, "m").test(catalog), `package skill must be advertised: ${entry.name}`);
   }
-  for (const name of ["browser", "computer-use", "ultimate-browsing", "coding-agent-sessions", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "hyperplan", "memory-advisor", "reflection", "init-deep", "ast-grep", "lsp-setup", "refactor"]) {
+  for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "init-deep", "refactor"]) {
     const command = name === "browser" ? "web-browser" : name;
     const [prompt] = await run([`/${command} exercise installed routing`]);
     const body = JSON.stringify(requests.at(-1));
@@ -944,7 +945,8 @@ async function checkExistingSuper(): Promise<void> {
     assert(body.includes(join(packageRoot, "skills", name, "SKILL.md")));
     assert(!prompt.includes("<omp-ulw-policy>"));
   }
-  for (const name of ["review-work", "hyperplan"]) {
+  {
+    const name = "review-work";
     for (const args of ["", "super verify this local probe", "super-plan plan this local probe"]) {
       const offset = requests.length;
       const messageOffset = messageTypes.length;

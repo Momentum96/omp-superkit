@@ -59,12 +59,12 @@ omp -e ./omp-superkit
 
 그 밖의 진입점:
 
-- **코드·리뷰:** `/debugging`, `/programming`, `/review-work`, `/ast-grep`, `/lsp-setup`, `/refactor`
+- **코드·리뷰:** `/debugging`, `/programming`, `/review-work`, `/refactor`. 구조 검색과 언어 서버 작업에는 기본 `ast_grep`, `ast_edit`, `lsp` 도구를 사용합니다.
 - **UI·평가:** `/frontend`, `/visual-qa`, `/visualize`, `/data-scientist`, `/eval-integrity`
-- **브라우저·데스크톱:** `/web-browser`, `/ultimate-browsing`, `/computer-use`는 OMP의 native Eval API와 권한을 사용합니다. 기존 `/browser`·`/computer` 제어 명령은 유지합니다.
-- **세션·메모리:** `/coding-agent-sessions`, `/init-deep`, `/reflection`, `/memory-advisor`
+- **브라우저·데스크톱:** `/web-browser`는 OMP의 네이티브 브라우저 Eval API를 사용합니다. 데스크톱 작업에는 OMP의 `computer` 프렐류드(`help://eval/computer`)를 사용합니다. 기본 `/browser`·`/computer` 제어 명령은 그대로입니다. 접근이 막힌 출처, 아카이브, 플랫폼 콘텐츠는 [출처 검증 참고자료](skills/browser/references/source-evidence.md)를 확인하세요.
+- **세션·메모리:** `/init-deep`, `/reflection`
 
-상세 지침은 [skills/](skills/)에서 확인합니다. 여러 제품의 세션 탐색에는 Python 3.11+가 필요하며, OMP 세션 기록과 요약은 네이티브 Eval `archive`로 확인합니다.
+상세 지침은 [skills/](skills/)에서 확인합니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
 
 ## 프롬프트와 코드모드
 

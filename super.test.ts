@@ -260,7 +260,7 @@ describe("Native SUPER session behavior", () => {
 
   test("non-SUPER skill commands emit installed pointers without arming SUPER or leaking into children", async () => {
     expect(new Host().commands.has("computer")).toBe(false);
-    for (const name of ["browser", "computer-use", "ultimate-browsing", "coding-agent-sessions", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "hyperplan", "memory-advisor", "reflection", "init-deep"]) {
+    for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "init-deep"]) {
       const host = new Host();
       expect(host.commands.has("browser")).toBe(false);
       const command = name === "browser" ? "web-browser" : name;
@@ -279,7 +279,7 @@ describe("Native SUPER session behavior", () => {
   });
 
   test("native expanded skills activate only from user arguments, never their bodies", () => {
-    for (const name of ["review-work", "hyperplan", "super", "super-plan", "super-run", "super-loop", "super-research", "super-graph"]) {
+    for (const name of ["review-work", "super", "super-plan", "super-run", "super-loop", "super-research", "super-graph"]) {
       for (const args of ["", "inspect the contract", "super fix this", "inspect first\nsuper fix this", "super-plan plan this", "Explain `super-plan`", "Do not use super; inspect this", "super-graph do this"]) {
         const expanded = expandedSkill(name, args);
         const slash = `/skill:${name} ${args}`;

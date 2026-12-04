@@ -61,12 +61,12 @@ Commands with a default keyword add it unless one is already specified, respecti
 
 Other entry points:
 
-- **Code and review:** `/debugging`, `/programming`, `/review-work`, `/ast-grep`, `/lsp-setup`, `/refactor`
+- **Code and review:** `/debugging`, `/programming`, `/review-work`, `/refactor`. For structural search and language-server operations, use the native `ast_grep`, `ast_edit` and `lsp` tools.
 - **UI and evaluation:** `/frontend`, `/visual-qa`, `/visualize`, `/data-scientist`, `/eval-integrity`
-- **Browser and desktop:** `/web-browser`, `/ultimate-browsing`, `/computer-use` use OMP's native Eval APIs and permissions; OMP's `/browser` and `/computer` controls remain intact.
-- **Sessions and memory:** `/coding-agent-sessions`, `/init-deep`, `/reflection`, `/memory-advisor`
+- **Browser and desktop:** `/web-browser` uses OMP's native browser Eval API. Desktop work uses OMP's native `computer` prelude (`help://eval/computer`). OMP's `/browser` and `/computer` controls remain intact. For blocked sources, archives or platform content, see [source evidence](skills/browser/references/source-evidence.md).
+- **Sessions and memory:** `/init-deep`, `/reflection`
 
-See [skills/](skills/) for individual instructions. Cross-product session discovery requires Python 3.11+; OMP session history and recaps use native Eval `archive`.
+See [skills/](skills/) for individual instructions. OMP session history and recaps use native Eval `archive` (`help://eval/archive`).
 
 ## Prompts and code mode
 

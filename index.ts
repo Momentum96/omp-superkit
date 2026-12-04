@@ -10,11 +10,9 @@
  * Changelog: active profiles own duplicated todo-turn and eval sh completion rules;
  * pinned native tool mechanics and unsupported-model guidance remain intact.
  * Invoke /super <task> or the specialised /super-* commands.
- * Additional commands: /web-browser, /computer-use, /ultimate-browsing, /coding-agent-sessions,
- * /debugging, /review-work, /eval-integrity, /visual-qa, /visualize,
- * /frontend, /data-scientist, /remove-ai-slops, /hyperplan, /memory-advisor,
- * /reflection, /init-deep, /ast-grep, /lsp-setup and /refactor. These do not
- * implicitly arm SUPER.
+ * Additional commands: /web-browser, /debugging, /review-work, /eval-integrity,
+ * /visual-qa, /visualize, /frontend, /data-scientist, /remove-ai-slops,
+ * /reflection, /init-deep and /refactor. These do not implicitly arm SUPER.
  * All models share one compact SUPER policy; provider hooks refresh stale
  * policy blocks without changing model-specific working profiles.
  * The prompts/super*.md templates support native discovery.
