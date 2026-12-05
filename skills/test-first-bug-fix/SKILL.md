@@ -14,4 +14,6 @@ Use when asked for TDD, a failing test, or a regression test, or when the defect
 
 If a retained test would need a new production seam, brittle timing, expensive setup, or inaccessible data, use the smallest feasible executable check instead: a targeted script, a real CLI/HTTP invocation, or a focused UI drive. Prefer that to a bad retained test. If the user explicitly asked for a test and you can't deliver one, name what's missing rather than silently substituting.
 
+For a flaky defect, make the check deterministic where possible and state the signal it captures. Do not weaken existing assertions unless the intended contract genuinely changed and you can show why. Preserve the focused regression before considering sibling coverage of a broader failure class.
+
 Report the test or reproduction, its command, and the observed failure. For a requested fix, also report the green run and any nearby behavior exercised. If a required run was unavailable, name the missing evidence and the closest check you actually ran.

@@ -14,7 +14,7 @@ The playbook files are in the [pinned `poteto-mode/playbooks` directory](https:/
 | `superstack/SKILL.md` and repository template `prompts/superstack.md` | `poteto-mode` and its playbooks, `poteto-help`, `figure-it-out`, `principle-guard-the-context-window`, `principle-never-block-on-the-human`. Required-slice coverage accounting, not dispatch or racing, from `swarm`. |
 | The separate framing and explanation skills in the catalog | `how`, `why`, `teach`, `in-your-own-words`, `sharpen`, `reframe` (initially combined in a Superstack reference). |
 | `superstack/references/compare.md` | The comparison portion of `arena`, the Prototype and Eval playbooks, and `principle-exhaust-the-design-space`. |
-| `arena/SKILL.md` | `arena` candidate selection, synthesis and final verification, without upstream model settings. |
+| `arena/SKILL.md` | `arena` framing, parallel fan-out, independent cross-judge, base selection, grafting and final verification. OMP owns model, tool and workspace selection. |
 | `recall/SKILL.md` | `recall` prior-work reconstruction with scoped native archive and shared records. |
 | `run-parallel-work-batch/SKILL.md` with `run-parallel-work-batch/references/native-dispatch.md` | `swarm`: framing, one fan-out, partitions and races, and one evidence-backed report. OMP supplies dispatch, role and model selection, and lifecycle. |
 | The separate prose and handoff skills in the catalog | `unslop`, `technical-writing`, `bro`, `ketchup`, and `show-me-your-work` (initially combined in a Superstack reference). |
@@ -29,7 +29,7 @@ The playbook files are in the [pinned `poteto-mode/playbooks` directory](https:/
 | `correct/SKILL.md` | `correct`, `principle-encode-lessons-in-structure`. |
 | `principle-subtract-before-you-add/SKILL.md` | `principle-subtract-before-you-add`, applied before any code change rather than reserved for cleanup. The existing unprefixed entry refers to it. |
 | `refactor/SKILL.md`, `remove-ai-slops/SKILL.md` | `no-comments`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-minimize-reader-load`. See also the pinned [build and cleanup guide](https://github.com/backnotprop/pstack/blob/c81f1bf680803f9e3f0cade6adb62593f43fb61f/docs/guide/05-build-and-clean.md). |
-| `reflection/SKILL.md` | `reflect` and the separation of durable preference, duplicate guidance and structural correction. |
+| `review-session-for-skill-improvements/SKILL.md` | pstack `reflect`: active-session lessons and proposed skill edits. `reflection/SKILL.md` is the distinct native Mnemopi workflow; it shares the durable-evidence triage, not the `reflect` invocation. |
 
 The guidance is rewritten for OMP's skills, permissions, and workflow ownership. It does not redistribute upstream scripts, agents, model setup, or external service integrations. Existing Superkit skills retain their own attribution and licenses.
 
@@ -37,9 +37,10 @@ The guidance is rewritten for OMP's skills, permissions, and workflow ownership.
 
 The [standalone pstack catalog](references/pstack-catalog.md) maps the work skills and principles
 from [pstack `c3fd8951`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills).
-The catalog shows the original source IDs beside renamed Superkit IDs. `arena`, `correct`, and `recall` retain their existing Superkit
-implementations; their upstream `SKILL.md` files are unchanged from the initial pin. The new
-ports are explicit-only, including skills previously available only as absorbed guidance.
+The catalog shows the original source IDs beside renamed Superkit IDs. The ports follow the
+pinned workflow's decisions, phase order, evidence and output while using native OMP tools
+and permissions. Skill bodies stay on demand, including skills previously available only
+as absorbed guidance.
 `poteto-mode`, `poteto-help`, and `setup-pstack` are not shipped as skills: use the existing
 Superstack entry point, the catalog, and OMP's native configuration respectively.
 

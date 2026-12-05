@@ -1,11 +1,12 @@
 ---
 name: programming
 description: "Applies strict, modern language practice (typed errors, exhaustive match, tests that can fail) for Python, Rust, TypeScript, JavaScript, and Go. Use for work on .py, .rs, .ts, .js, or .go files, and whenever a test or spec file is written, reshaped, reviewed, or deleted: the four-question test authoring gate and the junk-test classes live here."
+disable-model-invocation: true
 ---
 
 # Programming
 
-**You own this code.** Fit new behavior into the structure that is there and leave no duplicate or dead code behind. Fix defects at their root in the code you are changing; report defects elsewhere rather than widening the change.
+**You own this code.** Fit new behavior into the structure that is there and leave no duplicate or dead code behind. Report defects outside the changed code rather than widening the change.
 
 ## Before writing: load the matching references
 
@@ -39,12 +40,12 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 
 ## Shared axioms
 
-0. **Write only what needs to exist.** Trace the real flow first. Prefer no new code, then reuse code already in the project, the standard library, a native platform feature, or an installed dependency. Otherwise write the minimum; don't abstract a one-off operation. Inspect all relevant callers and fix their shared cause once rather than adding a guard at each caller.
+0. **Fix defects at their owner.** For a bug, use [Fix Root Causes](skill://principle-fix-root-causes) before choosing the patch.
 1. **Give each design decision one owner.** A module earns its boundary by hiding a format, protocol, storage layout, or policy behind a smaller interface. A change to that decision should touch its owner, not every caller. Remove pass-through layers and split along the decisions the pieces hide, not along arbitrary line counts or execution order.
 2. **Decisions in the core, effects at the edge.** Follow [Validate system boundaries](skill://principle-validate-system-boundaries) when wiring external inputs or adapters. Inject time, randomness, and environment values from the edge; domain code need not depend on the I/O or mock it.
 3. **Use types as proofs.** For signatures and domain types, follow [Type System Discipline](skill://principle-type-system-discipline). For repeated branches enforcing the same invariant, read [Model the Domain](skill://principle-model-the-domain); do not replace clear local logic with a model for its own sake.
 4. **Make state, failure, and resource lifetimes explicit.** Default to immutable data and treat parameters as inputs. Use typed errors, catch them only where handled or at a top-level boundary, and never swallow them. Release resources by scope; make concurrency structured and cancellable. Configure client timeouts and pool limits.
-5. **Only tests that can fail count.** Reproduce a defect before fixing it when practical. Add a test only where the repository keeps coverage for the behavior and a credible regression would otherwise pass unnoticed. Keep one owner at the strongest real boundary and answer the [authoring gate](references/testing/README.md#before-writing-the-authoring-gate) before adding or reshaping a test. A test red on the unchanged base is a finding; don't delete or weaken it to unblock a run.
+5. **Prove the behavior.** Before adding or reshaping a test, use [Test Behavior, Not Implementation](skill://principle-test-behavior-not-implementation) and the [authoring gate](references/testing/README.md#before-writing-the-authoring-gate). For a bug with a cheap executable reproduction, use [Fix a bug test-first](skill://test-first-bug-fix).
 
 ## Decision skills
 

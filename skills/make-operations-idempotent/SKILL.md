@@ -1,6 +1,7 @@
 ---
 name: make-operations-idempotent
 description: "Use before choosing or changing retry, replay, or resume semantics for a real state-changing operation. Determine what already took effect, apply only what remains, and verify at the real consumer."
+disable-model-invocation: true
 ---
 
 # Make Operations Idempotent

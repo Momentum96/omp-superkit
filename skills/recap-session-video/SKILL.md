@@ -12,11 +12,11 @@ Use [Recap the current session](../recap-current-session/SKILL.md) for scoped ev
 
 Review the actual available screenshots, recordings, diffs, or data rather than the chat's prose about them. Write the point the user should leave with and one line per proposed slide. These are planning notes, not reply text. Keep at most ten slides. Drop any that don't change what the user knows.
 
-Make each slide one picture with one point. Build on the preceding picture where possible. Use the same color and shape for the same meaning. Use arrows, highlights, or motion to show a dependency, a fix, or a change. Put short labels directly on the things they name. Don't make slides out of bullet lists, status tables, or disconnected boxes.
+Make each slide one picture with one point. Build on the preceding picture where possible. Use the same color and shape for the same meaning. Use arrows, highlights, or motion to show a dependency, a fix, or a change. Put short plain-language labels directly on the things they name. Keep text to the minimum: don't caption what the picture already shows or repeat facts across slides. Don't make slides out of bullet lists, status tables, or disconnected boxes.
 
 Cover what came of each thing the user asked for, including relevant bugs fixed and what is done, running, failed, or not checked. Do not call something done while it still needs approval. If no capture exists for a visible change, label the missing capture and name the observed change. Never draw a screen that wasn't captured or invent a number.
 
-Write one short spoken subtitle per slide, about ten words, that tells what the picture means without repeating labels. Reserve a fixed-height strip below the picture for subtitles; don't cover the picture or put other text in the strip.
+Write one short spoken subtitle per slide, about ten words. Say what the picture means using only what that slide shows and without repeating labels. Reserve a fixed-height strip below the edge-to-edge picture for subtitles; don't cover the picture or put other text in the strip.
 
 ## Render locally and check the export
 

@@ -16,4 +16,5 @@ declare module "@oh-my-pi/pi-coding-agent/config/settings" {
 
 declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {
   export function containsMagicKeyword(text: string, word: string): boolean;
+  export function magicKeywordRanges(text: string, words: readonly string[]): readonly { readonly from: number; readonly to: number }[];
 }

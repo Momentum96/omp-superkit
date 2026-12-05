@@ -29,7 +29,7 @@ omp -e ./omp-superkit
 
 `/superstack`만 입력하면 작업을 시작하지 않고 모드만 켭니다. `/superstack <작업>`, 맨 앞의 `superstack <작업>`, OMP의 `/skill:superstack <작업>`으로 모드를 켜면서 작업을 요청할 수 있습니다. 모드는 현재 세션 브랜치의 후속 요청에 계속 적용되며, 대화가 압축되거나 해당 브랜치를 다시 열어도 유지됩니다. 새 세션이나 하위 작업자에게는 물려주지 않습니다. 끄려면 `off`만 인자로 전달하는 `/superstack off`를 사용하세요. SUPER를 끄거나 기존 목표의 일시정지 상태를 변경하지 않습니다.
 
-한 턴에만 적용하려면 `super superstack orchestrate <작업>`처럼 요청 문장 안에 소문자 `superstack`을 독립된 단어로 넣으세요. 이 확장 키워드는 OMP의 `magicKeywords.enabled` 설정을 따릅니다. 모드를 계속 켜 두거나 OMP 기본 키워드를 바꾸거나 명시적으로 지정한 워크플로를 덮어쓰지 않습니다. 활성화 없이 언급하려면 백틱으로 감싸세요.
+한 턴에만 적용하려면 `super superstack orchestrate <작업>`처럼 요청 문장 안에 매직 키워드 `superstack`을 독립된 단어로 넣으세요. OMP 터미널 입력창에서 강조 표시되며 `magicKeywords.enabled` 설정을 따릅니다. 모드를 계속 켜 두거나 OMP 기본 키워드를 바꾸거나 명시적으로 지정한 워크플로를 덮어쓰지 않습니다. 활성화 없이 언급하려면 백틱으로 감싸세요.
 
 [Superstack](skills/superstack/SKILL.md)은 명령 하나만 추가하며, 하위 명령을 따로 늘리지 않습니다. 외부 봇·예약 작업·터널을 자동으로 설정하지 않으며, 모드를 켠다고 도구 설치·커밋·PR 생성·배포·비용 지출이 허용되는 것도 아닙니다.
 
@@ -66,7 +66,7 @@ omp -e ./omp-superkit
 - **세션·메모리:** `/reflection`
 - **pstack 작업 스킬:** 기존 `/superstack`이 [pstack 작업 스킬과 판단 원칙](skills/superstack/references/pstack-catalog.md) 중 필요한 것만 연결합니다. 별도 pstack 모드는 없습니다.
 
-상세 지침은 [skills/](skills/)에서 확인합니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
+시작 프롬프트에는 번들 스킬을 표시하지 않습니다. `/superstack`으로 작업별 스킬 선택을 켜거나, 기존 명령이나 `/skill:<id>`로 스킬을 호출할 수 있습니다. 필요할 때 `skill://<id>`로 직접 읽는 것도 가능합니다. 별도로 설치한 스킬의 노출 설정은 바꾸지 않습니다. 상세 지침은 [skills/](skills/)에 있습니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
 
 ## 프롬프트와 코드모드
 

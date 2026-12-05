@@ -1,6 +1,7 @@
 ---
 name: browser
 description: "Default to OMP's native eval browser prelude for interactive pages: forms, clicks, JavaScript-rendered content, screenshots, web QA, frames and network evidence. Use read for static URLs and web_search for discovery. Includes source evidence for blocked or incomplete pages, archives and platform content."
+disable-model-invocation: true
 ---
 
 # Browser on OMP

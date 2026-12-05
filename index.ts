@@ -51,7 +51,6 @@ interface PromptContext extends SuperContext {
 }
 interface ModelPromptApi {
   setLabel(label: string): void;
-  getActiveTools(): string[];
   getAllTools(): ToolInfo[];
   on(event: "before_agent_start", handler: (event: { systemPrompt: string[] }, ctx: PromptContext) => { systemPrompt: string[] } | undefined): void;
   on(event: "context", handler: (event: { messages: Record<string, unknown>[] }, ctx: PromptContext) => { messages: Record<string, unknown>[] } | undefined): void;

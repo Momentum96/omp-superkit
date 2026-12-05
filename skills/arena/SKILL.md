@@ -1,21 +1,44 @@
 ---
 name: arena
-description: "Use on explicit arena invocation or an explicit request to compare independent candidates and synthesize one artifact. Do not use for comparison or ranking alone."
+description: "Run independent candidates in parallel, cross-judge them, and graft selected strengths into one verified artifact. Use on explicit Arena invocation or an explicit request for comparison and synthesis."
+disable-model-invocation: true
 ---
 
 # Arena
 
-Compare independently produced answers to the same task, then build one coherent artifact from a selected base. This is a task workflow, not a persistent mode or permission to apply the result.
+Use for `/skill:arena`, an explicit “arena this,” or a request to synthesize independent candidates. Ranking, recommendation, and questions about Arena do not activate it. This workflow does not authorize applying an artifact to the product.
 
-- **Use:** `/skill:arena Produce a parser design from independent drafts; keep the strongest compatible ideas.` Also use for “Compare these independently written onboarding guides and produce one guide.”
-- **Don't use:** “Compare these parser designs and recommend one; don't combine them.” Use the shared comparison reference instead. A mention such as “What does the arena skill do?” does not start a run.
+Before launching anything, open a native todo list with one item each for Frame, Fan out, Cross-judge, Pick, Graft, and Verify.
 
-## Compare and synthesize
+## Phase A: Frame
 
-1. **Frame the run.** Read [comparison](../superstack/references/compare.md) for shared inputs, a fixed rubric, isolated runs, and comparable evidence. State the artifact, required constraints, and the observable cases that distinguish candidates. Before judging, fix the decision rule, including what to do with missing candidates, ties, and unmet requirements. For new runs, freeze it before dispatch; for supplied artifacts, set it from the task before inspecting their quality.
-2. **Collect independent candidates.** Use comparable existing outputs or obtain new ones when authorized. Give new candidates the same task, relevant inputs, baseline, and permitted tools, with no access to each other's work. Keep writable outputs separate and out of the product tree. Use native OMP delegation when available and appropriate, following the live schema and completion contract; parallelism is optional. Do not change model or provider settings or assume spend or data-sharing permission. Record missing and invalid outputs, including why each is unusable. Never fabricate a candidate or score. Proceed with fewer candidates only if at least two comparable ones remain and the missing-output rule still permits a decision.
-3. **Select a base.** Read each usable artifact in full and judge it criterion by criterion using the same checks. Cite concrete evidence for the selection and name its tradeoffs. A read-only cross-judge may independently apply the same rubric when useful and available; record whether one ran and resolve material disagreements with evidence, not voting. If the evidence ties, report the tie; a predeclared tiebreaker may choose a working base without making it a winner. If there is no defensible base, report the result as inconclusive and identify what would resolve it rather than forcing a synthesis.
-4. **Graft selectively.** Keep the base's coherent structure and invariants. Incorporate a strength from another candidate only if specific evidence supports its benefit and it fits those invariants and the task. Adapt it to the base rather than pasting it wholesale. Reject incompatible or unsupported ideas and say why. If the base already has the supported strengths, keep it intact; no graft is required for its own sake.
-5. **Verify the artifact.** Check the actual synthesized artifact against the original rubric and applicable shared cases, including interactions introduced by grafts. Candidate checks do not prove the synthesis. If a graft causes a failure, repair or remove it and recheck the affected behavior. Report failed or unrun checks; do not call the artifact verified when required evidence is missing. Return the result as requested, in the reply or an authorized artifact location. Apply it to the product only when implementation is separately authorized, and verify the integrated result on its own.
+1. State the artifact each candidate must produce. Follow [the shared comparison setup](../superstack/references/compare.md#prototype-bakeoff) for comparable inputs, permissions, and isolation.
+2. Freeze **three to six concrete, gradeable criteria** and the handling of missing candidates and ties before dispatch or before grading supplied artifacts. Candidates get the same task and grounding, not the picker’s rubric.
+3. Plan three runners when permitted. Use configured native OMP roles and exact available model IDs only when the live schema and authorization support them. Prefer different families for judgment-sensitive work; repeating a model is fine when the work is generation-bound. Add seats only for distinct design directions. Do not change settings or guess slugs. Use at least two comparable independent candidates, and record unavailable seats.
+4. Give each runner a separate owned output location. For independent repo edits use the host-approved isolated checkout mechanism; keep artifacts out of the product tree until separately authorized.
 
-Deliver one artifact when a base can be selected, plus a short synthesis note: comparison evidence, base and rationale, grafts with their sources, significant rejections, missing candidates or unresolved tradeoffs, and the final checks and their outcomes.
+## Phase B: Fan out
+
+Use one native parallel `task` batch for new candidates. Give each the common brief, the exact paths and revision or identity of the same approved grounding, and its own output path. Ask for the artifact and a short rationale including rejected alternatives. If the user supplied independent artifacts and asked to synthesize those, collect them instead of launching new candidates. Wait for terminal results. Record dropouts or invalid artifacts; proceed only when at least two comparable candidates remain and the predeclared rule allows it. Do not simulate a missing candidate or call serial work a parallel run.
+
+## Phase C: Cross-judge
+
+Only after candidates finish, select one fresh, read-only native judge or task role whose authorized model is verified to be from a different vendor than the parent. Send the complete usable artifacts and frozen rubric, not the parent's provisional pick. Ask for criterion-by-criterion scores keyed to artifact path or label, a proposed base, and any graftable strengths. The parent can start reading while the judge scores, but must account for its terminal result before picking. If no eligible judge is available or the vendor cannot be verified, mark Phase C skipped with the reason. Do not present a same-vendor, unknown-vendor or self-review as a cross-judge verdict.
+
+## Phase D: Pick a base
+
+Read every usable candidate end to end. Score each criterion and compare with the cross-judge if it ran. On disagreement, revisit both rationales and the rubric before deciding, not a vote. Pick the base a maintainer can extend without breaking invariants; for a close tie use [the cleaner boundary or smaller API](../principle-prefer-smallest-complete-change/SKILL.md). If no base is defensible, report an inconclusive comparison.
+
+## Phase E: Graft
+
+Walk each losing candidate again. Take only the supported improvements that fit the base, usually one or two per candidate; [integrate them into the design](../principle-redesign-from-first-principles/SKILL.md) rather than pasting them mechanically. If candidates converge on one shape, record the consensus and keep it without grafts. If they diverge so much that the brief cannot distinguish them, identify what Phase A missed and reframe rather than averaging them; launch a new batch only within the authorized scope.
+
+## Phase F: Verify
+
+Use [Verify at the real consumer](../principle-verify-at-real-consumer/SKILL.md) on the actual synthesis, including interactions introduced by grafts. Passing candidate checks does not prove the final artifact. If a graft is wrong or a candidate already addressed a problem the synthesis missed, return to Phase E with the existing artifacts and verify the corrected synthesis. If the problem is in Phase A's brief or rubric, reframe it and rerun candidates in fresh isolated outputs only when a new batch is authorized. If neither repair is available, report the synthesis as unverified and name the gap. Do not paper over a failed check.
+
+## Outputs
+
+One synthesized artifact and a short note naming the base and why, the cross-judge verdict or reason it was skipped, grafts and source candidates, rejections, convergence or dropouts, and the final verification result.
+
+Source: [pstack Arena at `c3fd8951`](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/arena/SKILL.md). [Attribution and license](../superstack/ATTRIBUTION.md#standalone-pstack-catalog).

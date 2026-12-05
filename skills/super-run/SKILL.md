@@ -1,6 +1,7 @@
 ---
 name: super-run
 description: "Executes a written plan with Boulder ownership, task progress, bounded attempts and a durable evidence ledger. Activate explicitly for super-run or a request to run a plan."
+disable-model-invocation: true
 argument-hint: "[plan-name] [--worktree <absolute-path>] [--make-pr] [--ship]"
 ---
 

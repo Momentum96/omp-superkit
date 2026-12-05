@@ -1,6 +1,7 @@
 ---
 name: visualize
 description: "Build a self-contained HTML chart, table, diagram or dashboard, verify it in the browser, and deliver it as a supported inline embed or artifact link."
+disable-model-invocation: true
 ---
 
 # Visualize

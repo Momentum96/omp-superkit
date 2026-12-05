@@ -1,6 +1,6 @@
 // Run with: bun tests/super-host-check.ts [--superstack-only | --goal-only] (requires installed omp).
 import { strict as assert } from "node:assert";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { renderPreset } from "../src/request/presets";
@@ -69,6 +69,13 @@ type GoalScenario = typeof goalScenarios[keyof typeof goalScenarios];
 const dialogMethods = new Set(["ask", "confirm", "editor", "form", "input", "select"]);
 const decisionReadProbe = "SUPERKIT-DECISION-READ";
 const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
+const preEditReadProbe = "SUPERKIT-PRE-EDIT-READ";
+const preEditAliasProbe = "SUPERKIT-PRE-EDIT-ALIAS";
+const preEditWriteProbe = "SUPERKIT-PRE-EDIT-WRITE";
+const preEditSkill = "principle-subtract-before-you-add";
+const preEditPath = `skill://${preEditSkill}`;
+const preEditFile = "pre-edit-fixture.txt";
+let preEditWriteTarget: string | undefined;
 const decisionReadId = "superkit_decision_skill_read";
 const moonshotReadProbe = "SUPERSTACK-MOONSHOT-READ";
 const moonshotPath = "skill://superstack/references/moonshot.md";
@@ -131,8 +138,23 @@ const server = Bun.serve({
     // Advance only after the real host sends back the preceding tool result.
     const readPath = trigger?.endsWith(decisionReadProbe) ? "skill://attack-the-premise"
       : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
+      : trigger?.endsWith(preEditReadProbe) ? preEditPath
       : trigger?.endsWith(moonshotReadProbe) ? moonshotPath : undefined;
-    const calls = trigger?.endsWith(todoProbe) ? todoCalls : goalScenario?.calls;
+    const legacyPreEdit = trigger?.endsWith(preEditAliasProbe);
+    const restrictedPreEdit = trigger?.endsWith(preEditWriteProbe);
+    if (restrictedPreEdit && preEditWriteTarget && hasProviderToolResult(body, "preedit_first") && !hasProviderToolResult(body, "preedit_after")) {
+      assert(!existsSync(preEditWriteTarget), "the intercepted edit must not have changed the file");
+    }
+    const calls = trigger?.endsWith(todoProbe) ? todoCalls
+      : legacyPreEdit ? [
+        { id: "preedit_alias", name: "read", args: { path: "skill://subtract-before-you-add" } },
+        { id: "preedit_body", name: "read", args: { path: join(packageRoot, "skills", preEditSkill, "SKILL.md") } },
+      ]
+      : restrictedPreEdit ? [
+        { id: "preedit_first", name: "write", args: { path: preEditFile, content: "before the procedure" } },
+        { id: "preedit_after", name: "write", args: { path: preEditFile, content: "after the procedure" } },
+      ]
+      : goalScenario?.calls;
     const probeCall = calls?.find(call => !hasProviderToolResult(body, call.id)) ??
       (readPath && !hasProviderToolResult(body, decisionReadId)
         ? { id: decisionReadId, name: "read", args: { path: readPath } }
@@ -511,6 +533,8 @@ async function checkStackTransport(): Promise<void> {
       assert(!stackCommands[0]?.subcommands?.length, "Superstack must not register subcommands");
     } },
     stackTurn('What does "/superstack" mean?', false, body => { tools = offeredTools(body); }),
+    stackTurn("Explain this with superstack, without edits.", true),
+    stackTurn("Explain `superstack` without activating it.", false),
     localTurn("/superstack"),
     stackTurn("SUPERSTACK-REGISTERED-FOLLOWUP", true, body => {
       assert.deepEqual(offeredTools(body), tools, "mode activation must not grant tools");
@@ -548,6 +572,13 @@ async function checkStackTransport(): Promise<void> {
   assert.equal(messageTypes.slice(offset).filter(type => type === "skill-prompt").length, 1, "only native dispatch should submit a native skill message");
   assert(!messageTypes.slice(offset).some(type => nativeNotices.includes(type)),
     "stack must not inject OMP magic keywords");
+
+  const magicOff = join(root, "superstack-magic-off.yml");
+  writeFileSync(magicOff, "magicKeywords:\n  enabled: false\n");
+  await runRpc([
+    stackTurn("Explain this with superstack, without edits.", false),
+    stackTurn("/superstack Explain the same example.", true),
+  ], { ...options, flags: [...options.flags, "--config", magicOff] });
 
   await runRpc([
     stackTurn("superstack SUPERSTACK-DISABLED-BARE", false),
@@ -715,26 +746,70 @@ async function checkStackChild(): Promise<void> {
 }
 
 async function checkSuperstack(): Promise<void> {
+  const policy = readFileSync(join(packageRoot, "skills", preEditSkill, "SKILL.md"), "utf8")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  const assertStartup = (body: unknown) => {
+    const system = textByRole(body, "system", "developer").join("\n");
+    const catalog = /<skills>\s*([\s\S]*?)<\/skills>/.exec(system);
+    assert(!catalog?.[1].trim(), "bundled skills must not be advertised in the startup catalog");
+    assert(system.includes(`- ${preEditPath}:`), "implementation still gets the pre-edit route");
+    assert(!system.includes(policy), "the pre-edit body must not be injected");
+  };
+  await runRpc([
+    stackTurn("What is 2 + 2?", false, assertStartup),
+    localTurn("/superstack"),
+    {
+      type: "prompt", message: `중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘. ${preEditReadProbe}`,
+      requests: 3, inspect: ([initial, result], receipts) => {
+        assertStackPolicy(initial, true, "implementation before pre-edit read");
+        assertStartup(initial);
+        assert(!textByRole(initial).join("\n").includes(policy));
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+        assert(textByRole(result, "tool").some(text => text.includes(policy)), "the native read must deliver the full hidden procedure");
+      },
+    },
+  ], { flags: ["--offline"], loadSkills: true });
+
+  const flags = ["--offline", "--skills", "subtract-before-you-add"];
+  await runRpc([{
+    type: "prompt", message: `Verify the edit decision using the admitted pre-edit skill. ${preEditAliasProbe}`,
+    requests: 3, inspect: ([initial, , result], receipts) => {
+      const system = textByRole(initial, "system", "developer").join("\n");
+      assert(system.includes("- skill://subtract-before-you-add:") && !system.includes(`- ${preEditPath}:`),
+        "a restricted catalog must route through the admitted alias, not the filtered-out canonical name");
+      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false], ["read", false]]);
+      assert(textByRole(result, "tool").some(text => text.includes(policy)), "the alias must lead to the shipped full procedure");
+    },
+  }], { flags, tools: ["read"] });
+
+  const cwd = mkdtempSync(join(root, "pre-edit-write-only-"));
+  preEditWriteTarget = join(cwd, preEditFile);
+  try {
+    await runRpc([
+      stackTurn("What is 2 + 2?", false, body => {
+        assert(!textByRole(body).join("\n").includes(policy), "a write-only question must not preload the procedure");
+      }),
+      {
+        type: "prompt", message: `Edit the local fixture. ${preEditWriteProbe}`,
+        requests: 4, inspect: ([initial, blocked], receipts) => {
+          assert(offeredTools(initial).includes("write") && !offeredTools(initial).includes("read"));
+          assert(!textByRole(initial).join("\n").includes(policy), "the procedure must arrive only at the edit boundary");
+          assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["write", true], ["write", false]]);
+          assert(textByRole(blocked, "tool").some(text => text.includes(policy)), "the blocked edit must deliver the full procedure");
+        },
+      },
+    ], { flags, tools: ["write"], saved: { cwd, configPath: config } });
+    assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after the procedure");
+  } finally {
+    preEditWriteTarget = undefined;
+  }
+
+  const [disabled] = await runRpc(["Fix the duplicate registration."], { flags: ["--offline", "--no-skills"], tools: ["write"] });
+  assert(!disabled.includes(policy), "disabling native skills must not load the procedure");
+  assert(!disabled.includes("<omp-decision-skills>"), "disabling skills must also suppress decision routes");
   await checkStackTransport();
   await checkSavedStack();
   await checkStackChild();
-  const skill = "subtract-before-you-add";
-  const policy = readFileSync(join(packageRoot, "skills", "principle-subtract-before-you-add", "SKILL.md"), "utf8")
-    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
-  const deliveredPolicies = (prompt: string) =>
-    [...prompt.matchAll(/<omp-subtract-before-you-add>\n([\s\S]*?)\n<\/omp-subtract-before-you-add>/g)].map(match => match[1]);
-  const task = "중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘.";
-  const [ordinary, stacked] = await runRpc([
-    stackTurn(task, false),
-    localTurn("/superstack"),
-    stackTurn(task, true),
-  ], { flags: ["--offline", "--skills", skill], tools: ["write"] });
-  assert.deepEqual(deliveredPolicies(ordinary), [policy], "ordinary edit requests get the shipped skill body without a read tool");
-  assert.deepEqual(deliveredPolicies(stacked), [policy], "Superstack edit requests get the same shipped body once");
-
-  const [disabled] = await runRpc([task], { flags: ["--offline", "--no-skills"], tools: ["write"] });
-  assert.deepEqual(deliveredPolicies(disabled), [], "disabling native skills must suppress the automatic policy");
-  assert(!disabled.includes("<omp-decision-skills>"), "disabling skills must also suppress decision routes");
   await checkDecisionSkills();
   await checkStandaloneWorkflows();
 }
@@ -791,7 +866,7 @@ async function checkDecisionSkills(): Promise<void> {
     },
   ], { flags: ["--offline", "--skills", "review-work"], tools: ["read"] });
 
-  const compatibility = skills.filter(name => name !== "correct");
+  const compatibility = [...skills.filter(name => name !== "correct"), "subtract-before-you-add"];
   const decisionArgs = "Apply the existing decision procedure to this case.";
   await runRpc([
     ...compatibility.map(name => stackTurn(`/skill:${name} ${decisionArgs}`, false, body => {
@@ -956,7 +1031,7 @@ async function checkExistingSuper(): Promise<void> {
     ["super-run", "orchestrate-notice"], ["super-research", "workflow-notice"], ["super-graph", "workflow-notice"],
   ] as const;
   const superSkills = ["super", ...workflows.map(([name]) => name)];
-  const [catalog] = await runRpc([
+  await runRpc([
     { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
       assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
       const commands: unknown[] = data.commands;
@@ -972,7 +1047,10 @@ async function checkExistingSuper(): Promise<void> {
       }
       for (const name of superSkills) {
         assert.equal(sources.get(name), "extension", `discoverable SUPER command: /${name}`);
-        assert.equal(sources.get(`skill:${name}`), "skill", `discoverable native SUPER skill: /skill:${name}`);
+      }
+      for (const entry of readdirSync(join(packageRoot, "skills"), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        assert.equal(sources.get(`skill:${entry.name}`), "skill", `discoverable native skill: /skill:${entry.name}`);
       }
       assert.equal(sources.get("computer"), "builtin", "OMP's native /computer command must remain available");
       assert.equal(sources.get("init"), "file", "OMP's stock /init prompt must remain available");
@@ -983,13 +1061,6 @@ async function checkExistingSuper(): Promise<void> {
     } },
     "inspect installed skill metadata",
   ], { loadSkills: true });
-  for (const entry of readdirSync(join(packageRoot, "skills"), { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const frontmatter = readFileSync(join(packageRoot, "skills", entry.name, "SKILL.md"), "utf8").split(/^---$/m)[1];
-    const explicitOnly = /^disable-model-invocation: true$/m.test(frontmatter ?? "");
-    const advertised = new RegExp(`^\\s*- ${entry.name}(?: \\(|:)`, "m").test(catalog);
-    assert.equal(advertised, !explicitOnly, `package skill catalog visibility: ${entry.name}`);
-  }
   for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "refactor"]) {
     const command = name === "browser" ? "web-browser" : name;
     const [prompt] = await run([`/${command} exercise installed routing`]);

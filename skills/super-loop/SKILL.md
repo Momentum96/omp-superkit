@@ -1,6 +1,7 @@
 ---
 name: super-loop
 description: "Runs an explicitly requested durable multi-goal loop with dependency criteria, evidence-bound checkpoints and resume state."
+disable-model-invocation: true
 argument-hint: "<goal>"
 metadata:
   short-description: Durable multi-goal criteria and checkpoints

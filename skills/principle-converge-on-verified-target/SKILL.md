@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Converge on a verified target
 
-Optimize for the intended, verifiable end state rather than preserving smooth intermediate states.
+Use this for planned rewrites and migrations with explicit phase boundaries. Optimize for the intended, verifiable end state rather than preserving smooth intermediate states.
 
 Keeping every intermediate step fully stable often creates temporary compatibility code that becomes long-lived debt. Converge on the target architecture and prove correctness at explicit verification boundaries.
 

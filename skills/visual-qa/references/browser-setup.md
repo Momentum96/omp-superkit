@@ -1,6 +1,12 @@
 # Browser capture on OMP
 
-Read `skill://browser` and `help://eval/browser` for the native Eval route, current helpers and backend capabilities. Follow host routing, approvals and denial-final rules; the browser skill's explicit-tool exception still applies. Use `read` for static URLs and the [native capture route](#native-or-unsupported-browser) for desktop surfaces or an authorized desktop fallback. Do not install a second runtime or automatically enable/install the optional relay.
+Use `read` for static URLs and the [native capture route](#native-or-unsupported-browser) for desktop and terminal surfaces.
+
+## Native Eval browser prerequisite
+
+For the native Eval browser route, the `browser` skill and Eval browser tools must be available in the current session. If OMP was started with an explicit `--skills` list, the caller must include `browser` alongside the calling skill (for example, `--skills visual-qa,browser` for standalone web QA). If `browser` is excluded, report `blocked_capability` for required rows that need this route. Do not change the user's skill selection or treat it as permission to use a different backend.
+
+When the route is available, read `skill://browser` and `help://eval/browser` for current helpers and backend capabilities. Follow host routing, approvals and denial-final rules; the browser skill's explicit-tool exception still applies. Do not install a second runtime or automatically enable/install the optional relay.
 
 Choose the route through [browser lifecycle](skill://browser/references/lifecycle.md) and record the actual backend and any fallback. Delegated public QA uses an owned connection, not a user session picked by default. Managed Chromium is project-shared, not a guaranteed clean profile. An authenticated row requires an authorized real-session relay/CDP route; never copy a live profile, extract cookies, erase user state or replace the required authenticated state. If the route is unavailable, that row is blocked even if the public page renders. Do not install or enable a backend to fill a capability gap.
 

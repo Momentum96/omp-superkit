@@ -10,11 +10,13 @@ Apply this before the first edit on each implementation task. When new evidence 
 
 1. Trace the actual input or requirement through the affected code and callers. Name the behavior that must hold and, for a defect, the first wrong state or decision and the code that owns it. If two plausible causes imply different fixes, distinguish them before editing.
 2. Consider these options in order. Pick the first that completely solves the request without breaking a required contract:
-   - **Remove:** Delete an obsolete path, duplicate state or check, or pass-through layer that creates the problem or that this change makes unnecessary. Verify its consumers first.
+   - **Remove:** Verify consumers, then remove dead code, redundant state or checks, and obsolete paths, layers, or references that cause the problem or that the change makes unnecessary. Where contracts allow it, make those cuts before building the replacement.
    - **Reuse:** Use a path or capability the project already has. Search for the behavior, not the name you were about to give it.
    - **Correct in place:** Change the existing logic at the owner of the behavior. Don't compensate at each caller for the same upstream error.
    - **Add only what is still missing:** Add the smallest justified behavior at its owner, not an extra layer over a broken path.
 3. Before adding a guard, retry, fallback, special case, layer, flag, or dependency, tell the user in one line which removal, reuse, or in-place fix you ruled out and why the remaining behavior is necessary. For a straightforward deletion or in-place fix, decide and proceed without a separate checklist. If a real constraint outside your control requires mitigation, identify that constraint and make the remaining failure observable. Don't present mitigation as a root fix.
+
+Cut to the necessary surface before polishing. Design for observed usage and the required contract; don't speculate with extra validators, parsers, or guards. In prompts, cut redundant instructions and excessive templates. When a reference contributes no unique content, migrate its consumers and delete it instead of leaving a stub. Follow [Context Debloat](../context-debloat/SKILL.md) for evidence before removing guidance.
 
 Name `principle-subtract-before-you-add` and the concrete choice it changed or confirmed in the reply or existing handoff. Do not repeat a decision already explained there.
 

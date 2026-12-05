@@ -1,6 +1,7 @@
 ---
 name: debugging
 description: "Diagnose runtime failures, test hypotheses, and verify scoped fixes."
+disable-model-invocation: true
 ---
 
 # Debugging
@@ -10,9 +11,9 @@ Start with the reported failure, existing code and logs, and the smallest safe r
 ## Working loop
 
 1. Identify the actual launcher, runtime, inputs and expected behavior. Inspect existing tests and logs before adding instrumentation.
-2. Trace backward from the visible failure to the first wrong value, decision or state transition and the owner of its invariant. State how it produces the symptom. If plausible causes imply different fixes, choose the smallest observation that distinguishes them. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
+2. Use [Fix Root Causes](skill://principle-fix-root-causes) to trace the symptom. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
 3. When the mechanism is still uncertain, run the smallest relevant experiment. Batch independent reads; serialize debuggee mutations. Re-observe process identity and stopped/running state before debugger actions.
-4. When authorized, fix the invariant at its owner and check affected paths that share the mechanism. Capture the failing reproduction before editing when possible, then verify the same scenario and relevant checks after the fix. Don't mask unexplained failures with downstream guards, retries or fallback success. If the cause is outside your control, distinguish a contractually supported, observable mitigation from a root fix.
+4. When authorized to fix, use [Fix a bug test-first](skill://test-first-bug-fix) for a focused before/after proof where feasible. If local before/after evidence is not feasible, report the limit and verify what can be observed.
 5. Remove only owned instrumentation and resources. Report observed evidence, remaining uncertainty and anything that could not be verified. Stop when the requested outcome and checks hold.
 
 Keep a record of temporary files, processes, ports, scoped environment overrides and instrumentation before creating them; preserve requested evidence and verify cleanup. Ordinary code/log inspection and incidental CLI timing probes do not require a separate debug bootstrap, journal file, debugger, specialist tool or phase-reference read.
@@ -28,7 +29,7 @@ For an existing profile, heap snapshot or spindump, use [recorded trace forensic
 
 ### Measure a change or audit a claim
 
-For a requested baseline, before/after comparison or performance choice, use [performance comparison](references/performance-comparison.md) to measure the real workload. If the user only asks whether an existing number is trustworthy, use [eval-integrity](../eval-integrity/SKILL.md) as a read-only audit; don't start a new measurement or edit the system.
+Use [performance comparison](references/performance-comparison.md) for an authorized baseline, before/after measurement, or comparative verdict. For an existing claim, follow the read-only audit route in [Justify measurements](skill://principle-justify-measurements).
 
 ## Load references only when needed
 

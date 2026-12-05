@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { registerDecisionSkills } from "./decision-skills";
 import { registerGoalContinuation } from "./goal-continuation";
 import { messageText, nativeSkillDetails, nativeSkillInvocation, nativeSkillPrompt, projectText, sameSkillPath, skillInvocationHeader } from "./native-skill";
 import { registerContinuationControls } from "./super-control";
@@ -37,12 +38,20 @@ export interface SuperContext {
       { readonly ok: false; readonly code: string; readonly message: string }
     >;
   };
-  ui: { notify(message: string, level: "warning" | "info"): void };
+  ui: {
+    notify(message: string, level: "warning" | "info"): void;
+    readonly composer?: {
+      addDecorator(decorator: (text: string) => readonly {
+        readonly from: number; readonly to: number; readonly s: string; readonly label?: string;
+      }[]): () => void;
+    };
+  };
 }
 interface InputEvent { text: string; source: "interactive" | "rpc" | "extension" }
 interface InputEventResult { text?: string; handled?: boolean }
 interface SuperMessage { customType: string; content: string; display: false }
 type ContextMessage = Record<string, unknown>;
+type ToolCallBlock = { readonly block: true; readonly reason: string };
 export type SuperStopEvent = {
   readonly signal: AbortSignal;
   readonly messages: readonly Readonly<ContextMessage>[];
@@ -51,12 +60,13 @@ export type SuperStopEvent = {
 export interface SuperApi {
   registerCommand(name: string, options: { description: string; handler: (args: string, ctx: SuperContext) => Promise<void> }): void;
   getCommands(): readonly { readonly name: string; readonly source: string; readonly path?: string }[];
+  getActiveTools(): readonly string[];
   sendUserMessage(content: string): void | Promise<void>;
   registerFlag(name: string, options: { description: string; type: "boolean"; default: boolean }): void;
   getFlag(name: string): boolean | string | undefined;
   appendEntry(customType: string, data: unknown): void;
   on(event: "input", handler: (event: InputEvent, ctx: SuperContext) => InputEventResult | void | Promise<InputEventResult | void>): void;
-  on(event: "tool_call", handler: (event: { toolName: string; input: Record<string, unknown> }, ctx: SuperContext) => Promise<{ block: true; reason: string } | undefined>): void;
+  on(event: "tool_call", handler: (event: { toolName: string; input: Record<string, unknown> }, ctx: SuperContext) => ToolCallBlock | undefined | Promise<ToolCallBlock | undefined>): void;
   on(event: "goal_updated", handler: (event: SuperGoalEvent, ctx: SuperContext) => void): void;
   on(event: "agent_start", handler: (event: unknown, ctx: SuperContext) => void): void;
   on(event: "message_start", handler: (event: { readonly message: Readonly<ContextMessage> }, ctx: SuperContext) => void): void;
@@ -70,15 +80,7 @@ export interface SuperApi {
 const stateType = "omo-ultrawork:state";
 const skillRoot = fileURLToPath(new URL("../../skills/", import.meta.url));
 const superCommand = "super";
-const decisionRoutes = {
-  "attack-the-premise": "After two different fixes or test changes relying on the same premise fail the same check, before choosing another change that relies on it. Repeating a command or hitting unrelated failures does not count.",
-  "correct": "Before choosing how to prevent a mistake from recurring when the user asks for prevention or evidence shows the same mistake repeated. A single ordinary correction, without a prevention request, does not count.",
-  "make-operations-idempotent": "Before choosing or changing retry, replay, or resume behavior for an operation that can change state. Do not load for pure computations or an unrelated edit to an existing operation.",
-  "review-work/references/change-risk.md": "Apply blast-radius before editing a public API, persisted or wire format, or timing/lifecycle contract when safety depends on existing, older, or external consumers. Do not load for an internal edit with no affected boundary.",
-  "separate-before-serializing-shared-state": "Before choosing ownership or adding a lock, queue, or other serialization for concurrent writers to the same write target. Do not load for a single writer or already independent write targets.",
-} as const;
-const decisionSkillTag = "omp-decision-skills";
-const decisionWrappers = new Set(["attack-the-premise", "make-operations-idempotent", "separate-before-serializing-shared-state"]);
+const decisionWrappers = new Set(["attack-the-premise", "make-operations-idempotent", "separate-before-serializing-shared-state", "subtract-before-you-add"]);
 const literalTaskWorkflows = new Set(["improve-task-prompt", "restate-user-intent", "reframe-with-domain-terms"]);
 const skillBodies = new Map<string, string>();
 function shippedSkillBody(name: string): string {
@@ -195,34 +197,6 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     body: () => shippedSkillBody("superstack"),
     visible: visibleSuperText,
   }, stackKeyword);
-  const preEditSkill = "subtract-before-you-add";
-  const preEditPath = join(skillRoot, preEditSkill, "SKILL.md");
-  const preEditTag = `omp-${preEditSkill}`;
-  pi.on("before_agent_start", event => {
-    const blocks = event.systemPrompt.filter(block =>
-      !block.startsWith(`<${preEditTag}>`) && !block.startsWith(`<${decisionSkillTag}>`));
-    const removed = blocks.length !== event.systemPrompt.length;
-    const commands = pi.getCommands();
-    const preEditEnabled = commands.some(command =>
-      command.source === "skill" && command.name === `skill:${preEditSkill}` && sameSkillPath(command.path, preEditPath));
-    if (preEditEnabled) {
-      blocks.push(`<${preEditTag}>\n${shippedSkillBody("principle-subtract-before-you-add")}\n</${preEditTag}>`);
-    }
-    const routes = Object.entries(decisionRoutes).flatMap(([path, condition]) => {
-      const [name] = path.split("/", 1);
-      return commands.some(command => command.source === "skill" && command.name === `skill:${name}` &&
-        sameSkillPath(command.path, join(skillRoot, name, "SKILL.md"))) ? [`- skill://${path}: ${condition}`] : [];
-    });
-    if (routes.length) {
-      blocks.push(`<${decisionSkillTag}>
-Check these triggers at the decision itself, not just when classifying the request. Recheck after a failed check, a material correction, changed evidence, or a handoff/resume, before the next affected decision. A resume or a failure notice is not permission to act.
-When a trigger matches, use the permitted reader to read the full current procedure before deciding, editing, or delegating that decision. Follow a compatibility entry to the procedure it names. A catalogue description, pointer, previous task's read, or summary does not count. A native skill invocation counts only when it delivers the full procedure for this decision. Read again when the same principle applies to a new decision or material evidence reopens it; reuse the read for an unchanged decision. Do not read unmatched routes. If a required read cannot be made, report the limit before acting on the affected choice; do not route around tool restrictions.
-${routes.join("\n")}
-In the final user-facing reply or required handoff, put each applied principle's exact ID and the concrete decision it changed or confirmed together, then give the evidence. Follow the route or reference's receipt format. A named test result without a decision does not count, nor does a progress message. Omit unread or unmatched principles. Keep requested output formats and specialist scope; use an existing evidence field when applicable.
-</${decisionSkillTag}>`);
-    }
-    if (removed || preEditEnabled || routes.length) return { systemPrompt: blocks };
-  });
   let armed = false;
   let rearmed = false;
   let inputSource: InputEvent["source"] | undefined;
@@ -324,6 +298,7 @@ In the final user-facing reply or required handoff, put each applied principle's
     if (expanded) return { messages: projected };
     return stackMessages ? { messages: stackMessages } : undefined;
   });
+  registerDecisionSkills(pi, skillRoot, shippedSkillBody);
 
   pi.on("before_agent_start", (event, ctx) => {
     continuation.expectGoal(ctx, undefined);

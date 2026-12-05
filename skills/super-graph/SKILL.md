@@ -1,6 +1,7 @@
 ---
 name: super-graph
 description: "Persists a phase's dependency graph, file handoffs and recovery ledger. Activate explicitly for super-graph or a requested task DAG."
+disable-model-invocation: true
 argument-hint: "<task>"
 metadata:
   short-description: Dependency-graph state for child agents

@@ -5,7 +5,7 @@ Modern TypeScript. Type-strict, stack-first, async-correct.
 
 ## Philosophy
 
-The compiler is your proof system. Make illegal states unrepresentable. Parse at boundaries. Every function has a contract; the type system enforces it.
+For model and signature decisions, follow [Type System Discipline](skill://principle-type-system-discipline). The rules below give its TypeScript implementation.
 
 ## Hard rules
 
@@ -54,8 +54,6 @@ These are deliberate project choices. Violations are always wrong, not "style pr
 | Fixed constants | `as const` + literal union |
 | Distinct primitive (UserId vs OrderId) | Branded type |
 | Key-value map | `Record<K, V>` or index signature |
-
-**The one rule**: data crosses trust boundary → Zod. Everything else → plain `type` with `readonly`.
 
 Strengthen a collection type only when its current shape admits a value that violates an actual caller invariant. Keep `readonly T[]` when callers handle empty input normally. If non-emptiness is guaranteed and a caller otherwise needs `!`, a cast, or an impossible-empty throw, construct or parse a `readonly [T, ...T[]]` at the owner of that invariant. Don't narrow a public input that legitimately accepts empty collections.
 

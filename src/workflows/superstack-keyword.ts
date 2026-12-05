@@ -1,6 +1,13 @@
-import { visibleSuperText } from "./super";
+import { superRequest, visibleSuperText } from "./super";
 import type { SuperApi } from "./super";
 import { superstackPrefix } from "./superstack";
+
+const word = "superstack";
+
+function keywordText(text: string): string {
+  // Preserve UTF-16 offsets so the same exclusions apply to matching and highlighting.
+  return visibleSuperText(text).replace(/(?<!\w)'[^'\r\n]+'(?!\w)/g, quote => " ".repeat(quote.length));
+}
 
 // The interactive SUPER handler forwards its objective through OMP's native /goal route.
 function objective(text: string): string {
@@ -9,6 +16,7 @@ function objective(text: string): string {
 
 export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestamp: unknown) => boolean {
   let matches: ((text: string) => boolean) | undefined;
+  let removeDecoration: (() => void) | undefined;
   let active: { readonly text: string; readonly timestamp: unknown } | undefined;
   let initial = true;
   const submitted = new Set<string>();
@@ -23,8 +31,11 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
 
   pi.on("session_start", async (_event, ctx) => {
     reset();
+    removeDecoration?.();
+    removeDecoration = undefined;
+    matches = undefined;
     if (ctx.agent.kind !== "main") return;
-    const [{ containsMagicKeyword }, { lookup }, { findScopedSettings }] = await Promise.all([
+    const [{ containsMagicKeyword, magicKeywordRanges }, { lookup }, { findScopedSettings }] = await Promise.all([
       import("@oh-my-pi/pi-coding-agent/session/magic-keywords"),
       import("@oh-my-pi/pi-coding-agent/config/registry"),
       import("@oh-my-pi/pi-coding-agent/config/settings"),
@@ -32,8 +43,19 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
     const scope = findScopedSettings(ctx.cwd);
     const enabled = lookup("magicKeywords.enabled");
     if (scope && enabled) {
-      matches = text => enabled.get(scope) === true &&
-        containsMagicKeyword(visibleSuperText(text).replace(/(?<!\w)'[^'\r\n]+'(?!\w)/g, " "), "superstack");
+      const keywordEnabled = () => enabled.get(scope) === true && !pi.getFlag("omo-ulw-workflows-disabled");
+      matches = text => keywordEnabled() && containsMagicKeyword(keywordText(text), word);
+      // Paint the same-width word over the host's typo underline without changing the draft.
+      removeDecoration = ctx.ui.composer?.addDecorator(text => {
+        if (!keywordEnabled()) return [];
+        const ranges = magicKeywordRanges(keywordText(text), [word]);
+        if (!ranges.length) return [];
+        const { workflow } = superRequest(text);
+        if (workflow !== undefined && workflow !== word) return [];
+        // OMP leaves the decorator installed when it suspends the extension.
+        if (!pi.getCommands().some(command => command.source === "extension" && command.name === word)) return [];
+        return ranges.map(({ from, to }) => ({ from, to, s: "accent", label: word }));
+      });
     }
   });
   for (const event of ["session_switch", "session_branch", "session_tree"] as const) pi.on(event, reset);

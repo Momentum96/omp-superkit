@@ -8,8 +8,8 @@ disable-model-invocation: true
 
 Make the compiler reject impossible states, mismatched primitives, and unhandled variants.
 
-- **Brand semantic primitives.** If two arguments share a primitive type but mean different things, give each its own type, such as a user ID versus an order ID or seconds versus milliseconds.
-- **Parse external values into domain types.** Follow [Validate system boundaries](../principle-validate-system-boundaries/SKILL.md) for where and how to establish the guarantee. A bare cast or suppression is not proof.
+- **Brand semantic primitives.** If two arguments share a primitive type but mean different things, give each its own type, such as a user ID versus an order ID or seconds versus milliseconds. Validate once when creating the branded value.
+- **Parse external values into domain types.** Treat JSON, RPC payloads, CLI arguments, config, environment variables, and database rows as untyped until a boundary parser returns the domain model. Follow [Validate system boundaries](../principle-validate-system-boundaries/SKILL.md) for where to establish that guarantee. A bare cast or suppression is not proof.
 - **Handle variants exhaustively.** Model distinct cases explicitly and use the language's exhaustiveness check so a new case cannot be silently ignored.
 - **Derive types from authoritative schemas.** When a schema file owns a shape, derive the type from it instead of hand-rolling a parallel one.
 

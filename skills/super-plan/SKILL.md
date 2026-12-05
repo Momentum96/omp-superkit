@@ -1,6 +1,7 @@
 ---
 name: super-plan
 description: "Writes one grounded, decision-complete work plan before implementation. Use only for an explicit super-plan request or a plan-before-implementation request; bare SUPER does not activate it."
+disable-model-invocation: true
 argument-hint: "<planning-request>"
 metadata:
   short-description: Ground decisions, review the plan, and hand it to SUPER Run

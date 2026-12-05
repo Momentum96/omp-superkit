@@ -1,6 +1,7 @@
 ---
 name: super-research
 description: "Explicit saturation research or deep investigation with research axes, independent evidence, counter-evidence, claim-graph gating, and a cited deliverable."
+disable-model-invocation: true
 argument-hint: "<research-topic>"
 metadata:
   short-description: Saturation research, claim verification, and cited synthesis

@@ -6,9 +6,12 @@ disable-model-invocation: true
 
 # Justify measurements
 
-For an authorized performance measurement, use the [benchmark checklist](../benchmark-checklist/SKILL.md).
+Before an authorized run, write down the decision, the result that would change it, and the expected noise floor. Once you have the required comparable samples, stop the measurement loop if the run-to-run spread exceeds the effect; report no measurable difference instead of claiming a winner.
 
-For an eval result, check whether every run did the task, whether the gap holds across relevant trials and models, and whether the scenario matters. Report the run count and spread and distinguish supported explanations from those still unverified. Before an authorized eval, state the decision, what result would change it and the expected noise floor. Don't claim a difference within observed variation.
+- For performance, follow the [benchmark checklist](../benchmark-checklist/SKILL.md) and its linked procedure: prove what the timer counted and use a profile or run counters to explain what limits the result, not a guess from source.
+- For an eval, check whether every run did the task, whether the gap holds across relevant trials and models, and whether the scenario matters. Name the limiting task, condition, or path from run evidence. List plausible other things the number might count—errors, skipped or cached work, an unexercised path, an untuned arm, noise, or a case too small to matter—and rule each out with evidence or leave the claim unresolved.
+
+Keep the run count, spread, and observed limiter with the number. If you did not establish the limiter, say so rather than presenting a guess as an explanation.
 
 Audit an existing benchmark or eval result with [Eval Integrity](../eval-integrity/SKILL.md) in read-only mode; don't start new runs unless authorized.
 

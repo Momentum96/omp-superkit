@@ -30,6 +30,7 @@ class Host {
     const api: SuperApi = {
       registerCommand: (name, options) => { this.commands.set(name, options.handler); },
       getCommands: () => this.skillCommands,
+      getActiveTools: () => [],
       sendUserMessage: content => { this.submitted = content; },
       registerFlag: (name, options) => { this.flags.set(name, options.default); },
       getFlag: name => this.flags.get(name),

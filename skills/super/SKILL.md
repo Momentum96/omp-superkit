@@ -1,6 +1,7 @@
 ---
 name: super
 description: "Explicit SUPER mode activation with OMP-native goal ownership and optional durable workflow state."
+disable-model-invocation: true
 ---
 
 <ultrawork-mode>

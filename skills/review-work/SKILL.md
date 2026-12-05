@@ -1,6 +1,7 @@
 ---
 name: review-work
 description: "Post-implementation gate review: root-owned real-surface QA and fresh independent review of the goal, constraints, code, security, context and QA artifacts."
+disable-model-invocation: true
 ---
 
 # Review work - Two-lane gate

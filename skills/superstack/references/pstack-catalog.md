@@ -50,7 +50,7 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 ## Skill and guidance maintenance
 
 - [`create-personal-workflow-skill`](../../create-personal-workflow-skill/SKILL.md) ← pstack `automate-me`
-- [`review-session-for-skill-improvements`](../../review-session-for-skill-improvements/SKILL.md) ← pstack `reflect`
+- [`review-session-for-skill-improvements`](../../review-session-for-skill-improvements/SKILL.md) ← pstack `reflect`: proposed skill edits, not memory writes. Use Superkit's separate [`reflection`](../../reflection/SKILL.md) for explicit Mnemopi memory work.
 - [`correct`](../../correct/SKILL.md) — prevent a recurring mistake with a check at its source.
 - [`audit-agent-guidance`](../../audit-agent-guidance/SKILL.md) ← pstack `no-prose`
 

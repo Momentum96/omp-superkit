@@ -1,6 +1,7 @@
 ---
 name: remove-ai-slops
 description: "Removes AI-generated code smells from an explicit file set or established change diff while preserving behavior, boundaries and user edits, including junk tests (prose pins, source greps, copied inventories, mock echoes), each proven by its class's rule before a cut."
+disable-model-invocation: true
 argument-hint: "[file ...]"
 ---
 
@@ -17,10 +18,8 @@ The safety invariant is observable behavior preservation, not a green test manuf
 The agent looks for these nine categories. The first three are stylistic, the next three are structural, the next two are about hidden cost, and the last is tests.
 
 ### Stylistic
-1. **Obvious comments** — comments restating code, trivial docstrings, section dividers, commented-out code, vague TODOs/Notes.
-   - KEEP: legal and license notices, public API documentation, and comments explaining WHY (business rules, workarounds, non-obvious constraints, ticket links, regex/algorithm explanations).
-   - KEEP: BDD markers (`# given`, `# when`, `# then`, `# when/then`).
-   - REVIEW: check an external dependency, platform, vendor, or protocol claim against its authoritative docs or source and the affected code. If it cannot be confirmed or refuted, leave the comment in place and report the claimed constraint and missing evidence. The goal is clearer code, not zero comments.
+1. **Obvious comments** — apply only the [shared comment criteria](skill://remove-redundant-code-comments/references/comment-sicko.md), not the standalone review-and-fix workflow.
+   - Also KEEP in this behavior-preserving pass: public API docs, BDD markers (`# given`, `# when`, `# then`, `# when/then`), and useful explanations of intentional business rules, workarounds, or non-obvious regexes and algorithms. An explanation alone does not authorize changing that code.
 
 2. **Over-defensive code** — null checks for guaranteed values, try/except around code that cannot raise, isinstance checks for statically typed params, default values for required params, backward-compat shims, redundant validation duplicated at multiple layers, **broad exception catching** (`except Exception`/`except BaseException` in Python, empty `catch {}` or `catch (e) { console.error(e) }` without narrowing in TypeScript/JavaScript).
    - KEEP: validation at system boundaries (user input, external APIs), I/O error handling, nullable DB fields. Top-level boundary catch-all (CLI `main()`, HTTP handler) with explicit logging + re-raise is acceptable.

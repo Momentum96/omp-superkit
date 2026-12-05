@@ -1,8 +1,10 @@
 # Comment reviewer brief
 
-Review only the supplied files or diff. Produce findings, not application code. Look for narration, decorative headers, commented-out code, long justifications, and comments that exist to explain confusing internal code. Delete by default when a comment has no applicable exception; don't rewrite a redundant comment into a shorter version.
+## Shared comment criteria
 
-## Keep only with a specific reason
+Candidates include narration, trivial docstrings, decorative headers, commented-out code, vague TODOs or notes, and justifications that do not explain a real constraint. Remove a redundant comment rather than rewriting it into a shorter one.
+
+### Keep with a specific reason
 
 - Legal and license notices.
 - Public API documentation that defines a contract.
@@ -12,7 +14,11 @@ Review only the supplied files or diff. Produce findings, not application code. 
 
 Confirm external claims against authoritative documentation or source and the live caller. If the external claim cannot be confirmed or refuted, quote the comment in `REVIEW`, identify the claimed rule and missing proof, and leave it in place. Do not treat an unresolved guess about our own code as an external exception.
 
-## Trace what's behind the comment
+## Standalone comment review only
+
+Review only the supplied files or diff. Produce findings, not application code. Look for comments that explain confusing internal code, and default to removal when a comment meets no exception. Do not apply this stricter review-and-fix pass to callers that load only the shared criteria.
+
+### Trace what's behind the comment
 
 - For `IMPORTANT`, `do not remove`, `too risky`, and similar claims, read the nearby code and trace the named symbol. Flag only a present problem. Identify the exact symbol as `MUST KILL` when a comment is covering an internal workaround or a shape, name, or type the project can correct. Do not flag intentional code just because a protected comment describes it.
 - Inspect `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, and equivalent directives. Look up the exact rule and demonstrate why it was suppressed. A correctness or safety rule must not be silenced: mark the suppression and underlying symbol `MUST KILL`. Respect any stricter language rule rather than silently granting an exception.

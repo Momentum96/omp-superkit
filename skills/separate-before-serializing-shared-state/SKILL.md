@@ -1,6 +1,7 @@
 ---
 name: separate-before-serializing-shared-state
 description: "Use before choosing write ownership or adding a mutex or queue when concurrent writers may update the same physical target. Separate independent facts; serialize only a genuinely shared invariant."
+disable-model-invocation: true
 ---
 
 # Separate Before Serializing Shared State

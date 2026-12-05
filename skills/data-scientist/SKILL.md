@@ -1,6 +1,7 @@
 ---
 name: data-scientist
 description: "Processes and analyzes data with resident-kernel engines (DuckDB, Polars) and one-shot tools. Use for CSV/parquet/JSON analysis, group-by/join/aggregation, time series, distributions, cleaning, or plotting a dataset."
+disable-model-invocation: true
 ---
 
 # Data Scientist: Hybrid-Engine Data Processing
