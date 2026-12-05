@@ -19,7 +19,7 @@ Before launching anything, open a native todo list with one item each for Frame,
 
 ## Phase B: Fan out
 
-Use one native parallel `task` batch for new candidates. Give each the common brief, the exact paths and revision or identity of the same approved grounding, and its own output path. Ask for the artifact and a short rationale including rejected alternatives. If the user supplied independent artifacts and asked to synthesize those, collect them instead of launching new candidates. Wait for terminal results. Record dropouts or invalid artifacts; proceed only when at least two comparable candidates remain and the predeclared rule allows it. Do not simulate a missing candidate or call serial work a parallel run.
+Use the [native dispatch procedure](../run-parallel-work-batch/references/native-dispatch.md#2-fan-out) for new candidates: when the live host advertises the batch, dispatch one native `task` call with every independently ready candidate in `tasks[]`; otherwise follow only the host's advertised single-item contract. Give each the common brief, the exact paths and revision or identity of the same approved grounding, and its own output path. Ask for the artifact and a short rationale including rejected alternatives. If the user supplied independent artifacts and asked to synthesize those, collect them instead of launching new candidates. Wait for terminal results. Record dropouts or invalid artifacts; proceed only when at least two comparable candidates remain and the predeclared rule allows it. Do not simulate a missing candidate or call serial work a parallel run.
 
 ## Phase C: Cross-judge
 

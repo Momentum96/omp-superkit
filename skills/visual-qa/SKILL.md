@@ -431,7 +431,7 @@ node "$SKILL_DIR/scripts/visual-qa.mjs" image-diff <reference.png> <actual.png>
 
    It judges whether layout geometry, spacing, design tokens (color, type, radius, shadow), and the design itself are identical to the target, region by region. Anything off by more than rounding is a finding. If this track also requires explicit pixel-exact parity, give the visual oracle the same Step 2 verdict criteria supplied to Pass B and apply them instead of rounding tolerance.
 
-2. Code-level design-system fidelity (code oracle). Dispatch through native task with `agent: "reviewer"` inside its `tasks[]` entry.
+2. Code-level design-system fidelity (code oracle). Dispatch the native `reviewer` through the live task shape using the [native dispatch procedure](../run-parallel-work-batch/references/native-dispatch.md#2-fan-out). On a batch host, put the role in its `tasks[]` entry; on a single-item host, use only the advertised single-item contract. If that route cannot provide the required independent code review, record the oracle as incomplete; a missing required assessment blocks reference-fidelity completion.
 
    Its charter is code-diff bugs that violate the stated source/token/DOM/layer fidelity contract: inspect the current diff, consumers and reference artifacts, and report concrete regressions such as a pasted-image substitute or a hierarchy that cannot implement the target. General aesthetic judgments belong to the visual oracle. Both return assessments with concrete blockers and inspected evidence. The parent preserves each raw response, including the code reviewer's native format, and normalizes supported findings into `references/verdict-schema.json`; neither oracle must emit that custom schema. Missing evidence or coverage blocks completion.
 

@@ -111,7 +111,9 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
       // The native skill and automatic routing share the same opening section.
       const route = /^## Route the request\r?\n([\s\S]+?)(?=^## )/m.exec(skill.body())?.[1].trim();
       if (!route) throw new Error(`${skill.path}: missing Superstack routing section`);
-      text = `<${policyTag}>\n${route}\n</${policyTag}>`;
+      const source = admitted() ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
+        : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
+      text = `<${policyTag}>\n${source}\n\n${route}\n</${policyTag}>`;
     }
     return { role: "developer", attribution: "agent", timestamp: user?.timestamp ?? 0, content: [{ type: "text", text }] };
   };
