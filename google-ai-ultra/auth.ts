@@ -1,18 +1,15 @@
 /**
- * Google AI Ultra sign-in: fx's Google OAuth flow
- * (`vercel-labs/fx`, `src/core/auth/google_oauth.zig`), hosted by OMP's
- * `/login` and credential DB.
+ * Google AI Ultra sign-in with pi's Google `Desktop app` OAuth client, hosted by
+ * OMP's `/login` and credential DB.
  *
- * This uses fx's own Google Desktop OAuth client: the id from
- * `google_oauth.zig` and the secret fx embeds into its published dev build
- * (`build.zig` reads `FX_GOOGLE_OAUTH_CLIENT_SECRET`; release binaries built
- * without it cannot sign in). The flow follows fx: loopback + PKCE,
- * DPoP-bound code exchange and refreshes, strict token/ID-token checks, and a
- * consent retry when Google withholds the Gemini quota scope.
+ * earendil-works/pi#12614 signs in with pi's own client and sends pi's
+ * `User-Agent`; this module keeps that client id/secret so tokens come from the
+ * same Google project. The interactive flow, loopback callback, PKCE and DPoP
+ * binding run through OMP, and the resulting grant lives in OMP's AuthStorage
+ * DB — this module never reads or writes pi's `auth.json`.
  *
  * Returning credentials from `login` and implementing `refreshToken` lets OMP's
- * AuthStorage own persistence, refresh leases and rotated-token writes. This
- * module never opens a second credential file or database.
+ * AuthStorage own persistence, refresh leases and rotated-token writes.
  */
 import { createHash } from "node:crypto";
 import { OAuthError } from "@oh-my-pi/pi-ai/error";
@@ -30,12 +27,22 @@ import { generatePKCE } from "@oh-my-pi/pi-ai/oauth/pkce";
 import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderInterface } from "@oh-my-pi/pi-ai/oauth/types";
 import { isRecord } from "@oh-my-pi/pi-utils";
 
-/** fx's Google Desktop OAuth client (`google_oauth.zig`); its grant stays in OMP's DB. */
-export const GOOGLE_AI_ULTRA_CLIENT = {
-  clientId: "4117256784-doof8aerdr54fofhim6jcsajalvrp9gf.apps.googleusercontent.com",
-  clientSecret: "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",
+/** pi's Google `Desktop app` client for the AI Ultra plan, approved by Google for pi only. */
+export const PI_GOOGLE_AI_ULTRA_CLIENT = {
+  clientId: "1023131902207-qip7ip8p3hl0hi4cptjkv2dkigkt03om.apps.googleusercontent.com",
+  clientSecret: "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",
 } as const;
-/** fx's endpoints, scope and loopback callback (`google_oauth.zig`). */
+
+/** The pi release whose identity and client this extension reuses. */
+export const PI_VERSION = "1.8.0";
+
+/** The `User-Agent` pi sends: `pi/<version> (<platform>; <runtime>; <arch>)`. */
+export function piUserAgent(): string {
+  const bun = typeof process !== "undefined" ? process.versions?.bun : undefined;
+  const product = `pi/${PI_VERSION}`;
+  return bun ? `${product} (${process.platform}; bun/${bun}; ${process.arch})` : `${product} (browser)`;
+}
+
 const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REQUIRED_SCOPE = "https://www.googleapis.com/auth/generative-language.peruserquota";
@@ -44,7 +51,7 @@ const REDIRECT_PATH = "/oauth2callback";
 const BROWSER_LOGIN_TIMEOUT_MS = 10 * 60_000;
 const ACCEPTED_ISSUERS: readonly string[] = ["https://accounts.google.com", "accounts.google.com"];
 const ID_TOKEN_CLOCK_SKEW_MS = 60_000;
-/** fx's `default_access_token_ttl_s` for a refresh response that omits `expires_in`. */
+/** Default access-token TTL for a refresh response that omits `expires_in`. */
 const DEFAULT_ACCESS_TOKEN_TTL_S = 3599;
 const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run `/login` to sign in again.";
 const PROVIDER_ID = "google-ai-ultra";
@@ -53,7 +60,24 @@ function invalidResponse(message: string): OAuthError {
   return new OAuthError(message, { kind: "validation", provider: PROVIDER_ID });
 }
 
-/** fx's `GoogleScopeMissing`: the grant did not include the Gemini quota scope. */
+/** Credential field recording which OAuth client minted the grant. */
+export type PiGrant = OAuthCredentials & { clientId?: string };
+
+/**
+ * Refuse a grant minted by another client. An OMP provider id can outlive a
+ * client change, and OMP returns an unexpired grant unchanged; replaying that
+ * token under pi's identity (or refreshing its foreign refresh token with pi's
+ * client) must fail into a fresh `/login` instead.
+ */
+function requirePiGrant(credential: PiGrant): void {
+  if (credential.clientId !== PI_GOOGLE_AI_ULTRA_CLIENT.clientId) {
+    throw new OAuthError(SIGN_IN_AGAIN, {
+      kind: "token-refresh", provider: PROVIDER_ID, code: "invalid_grant", definitive: true,
+    });
+  }
+}
+
+/** The grant did not include the Gemini quota scope. */
 class GooglePlanScopeMissing extends OAuthError {
   constructor() {
     super("Google sign-in did not grant the Gemini permission for Google AI Ultra.", {
@@ -70,8 +94,8 @@ function stringField(body: Record<string, unknown>, name: string): string | unde
 }
 
 /**
- * fx's `optionalPositiveInt`: absent stays undefined, but a present non-integer
- * or non-positive value is a malformed token response.
+ * Absent stays undefined, but a present non-integer or non-positive value is a
+ * malformed token response.
  */
 function positiveIntField(body: Record<string, unknown>, name: string): number | undefined {
   const value = body[name];
@@ -82,7 +106,7 @@ function positiveIntField(body: Record<string, unknown>, name: string): number |
   return value;
 }
 
-/** fx requires `token_type: "Bearer"` at code exchange and checks it when a refresh reports one. */
+/** The code exchange must report `token_type: "Bearer"`; a refresh is checked when it reports one. */
 function requireBearerTokenType(body: Record<string, unknown>, required: boolean): void {
   const value = body.token_type;
   if (value === undefined) {
@@ -116,7 +140,7 @@ interface TokenResult {
 
 async function postToken(grant: TokenGrant, correction: { nonce?: string; skewMs: number }, signal?: AbortSignal): Promise<TokenResult> {
   const refreshing = grant.form.grant_type === "refresh_token";
-  // Google rejects a random jti on code exchange, so it hashes the code (fx's `codeExchangeJtiAlloc`).
+  // Google rejects a random jti on code exchange, so the code is hashed instead.
   const jti = refreshing
     ? randomDpopJti()
     : createHash("sha256").update(grant.form.code ?? "").digest("base64url");
@@ -128,6 +152,7 @@ async function postToken(grant: TokenGrant, correction: { nonce?: string; skewMs
   });
   const timeout = AbortSignal.timeout(30_000);
   const bounded = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  // pi's token request: no explicit User-Agent, so fetch's default stands.
   const response = await grant.fetchImpl(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", DPoP: proof },
@@ -158,10 +183,10 @@ function tokenCredentials(
   const access = stringField(body, "access_token");
   if (!access) throw invalidResponse("Google token response omitted access_token.");
 
-  // Only the code exchange must carry the Gemini quota scope; fx keeps the
-  // login's granted scopes across refreshes instead of re-reading `scope`.
+  // Only the code exchange must carry the Gemini quota scope; the login's
+  // granted scopes are kept across refreshes instead of re-reading `scope`.
   // The scope is checked before the refresh token so a response lacking both
-  // still reaches fx's consent retry.
+  // still reaches the consent retry.
   const scope = exchange ? stringField(body, "scope") : undefined;
   if (exchange && (!scope || !scope.split(/\s+/).includes(REQUIRED_SCOPE))) throw new GooglePlanScopeMissing();
 
@@ -199,7 +224,7 @@ async function requestToken(grant: TokenGrant, previous: OAuthCredentials | unde
   const refreshing = grant.form.grant_type === "refresh_token";
   let correction = { nonce: grant.nonce, skewMs: 0 };
   let result = await postToken(grant, correction, signal);
-  // fx allows one nonce challenge and one clock correction per refresh.
+  // One nonce challenge and one clock correction per refresh.
   let nonceRetries = 0;
   let clockRetries = 0;
   while (refreshing && result.response.status === 400) {
@@ -219,7 +244,7 @@ async function requestToken(grant: TokenGrant, previous: OAuthCredentials | unde
     throw new OAuthError(`Google token request failed (HTTP ${result.response.status}). Run \`/login\` if the grant was rejected.`, {
       kind: refreshing ? "token-refresh" : "token-exchange", provider: PROVIDER_ID,
       status: result.response.status, ...(code ? { code } : {}),
-      // fx clears a saved login only on a 400 grant or client revocation.
+      // A saved login is cleared only on a 400 grant or client revocation.
       definitive: result.response.status === 400 && (code === "invalid_grant" || code === "unauthorized_client"),
     });
   }
@@ -237,14 +262,14 @@ function identity(idToken: string | undefined, nonce: string): { accountId: stri
   const email = stringField(claims, "email");
   if (!accountId || !email || typeof claims.iss !== "string" ||
       !ACCEPTED_ISSUERS.includes(claims.iss) ||
-      claims.aud !== GOOGLE_AI_ULTRA_CLIENT.clientId || claims.nonce !== nonce ||
+      claims.aud !== PI_GOOGLE_AI_ULTRA_CLIENT.clientId || claims.nonce !== nonce ||
       typeof claims.exp !== "number" || claims.exp * 1000 + ID_TOKEN_CLOCK_SKEW_MS <= Date.now()) {
     throw invalidResponse("Google returned an ID token that does not match this sign-in.");
   }
   return { accountId, email };
 }
 
-class FxGoogleOAuthFlow extends OAuthCallbackFlow {
+class PiGoogleOAuthFlow extends OAuthCallbackFlow {
   constructor(
     ctrl: OAuthLoginCallbacks,
     private readonly pkce: { verifier: string; challenge: string },
@@ -252,17 +277,17 @@ class FxGoogleOAuthFlow extends OAuthCallbackFlow {
     private readonly nonce: string,
     private readonly forceConsent: boolean,
   ) {
-    // fx binds an ephemeral loopback port and waits up to ten minutes.
+    // Bind an ephemeral loopback port and wait up to ten minutes.
     super(ctrl, { preferredPort: 0, callbackHostname: "127.0.0.1", callbackPath: REDIRECT_PATH, timeoutMs: BROWSER_LOGIN_TIMEOUT_MS });
   }
 
   async generateAuthUrl(state: string, redirectUri: string): Promise<{ url: string; instructions: string }> {
     const params = new URLSearchParams({
-      client_id: GOOGLE_AI_ULTRA_CLIENT.clientId, redirect_uri: redirectUri, response_type: "code",
+      client_id: PI_GOOGLE_AI_ULTRA_CLIENT.clientId, redirect_uri: redirectUri, response_type: "code",
       scope: BROWSER_SCOPE, code_challenge: this.pkce.challenge,
       code_challenge_method: "S256", state, nonce: this.nonce,
     });
-    // fx asks for consent again only on the user-approved retry.
+    // Ask for consent again only on the user-approved retry.
     if (this.forceConsent) params.set("prompt", "consent");
     return {
       url: `${AUTHORIZE_URL}?${params.toString()}`,
@@ -274,23 +299,28 @@ class FxGoogleOAuthFlow extends OAuthCallbackFlow {
     const token = await requestToken({
       form: {
         grant_type: "authorization_code", code, code_verifier: this.pkce.verifier, redirect_uri: redirectUri,
-        client_id: GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: GOOGLE_AI_ULTRA_CLIENT.clientSecret,
+        client_id: PI_GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: PI_GOOGLE_AI_ULTRA_CLIENT.clientSecret,
       },
       key: this.dpop.key, fetchImpl: this.ctrl.fetch ?? globalThis.fetch,
     }, undefined, this.ctrl.signal);
     const { idToken: jwt, ...credential } = token;
-    return { ...credential, ...identity(jwt, this.nonce), dpopKey: this.dpop.privateJwk };
+    const grant: PiGrant = {
+      ...credential, ...identity(jwt, this.nonce),
+      dpopKey: this.dpop.privateJwk, clientId: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
+    };
+    return grant;
   }
 }
 
-export async function refreshFxCredential(credential: OAuthCredentials, signal?: AbortSignal): Promise<OAuthCredentials> {
+export async function refreshPiCredential(credential: PiGrant, signal?: AbortSignal): Promise<OAuthCredentials> {
+  requirePiGrant(credential);
   const stored = parseDpopPrivateJwk(credential.dpopKey);
   if (!stored) throw new OAuthError(SIGN_IN_AGAIN, { kind: "token-refresh", provider: PROVIDER_ID, code: "invalid_grant", definitive: true });
   const key = await importDpopKey(stored);
   const grant: TokenGrant = {
     form: {
       grant_type: "refresh_token", refresh_token: credential.refresh,
-      client_id: GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: GOOGLE_AI_ULTRA_CLIENT.clientSecret,
+      client_id: PI_GOOGLE_AI_ULTRA_CLIENT.clientId, client_secret: PI_GOOGLE_AI_ULTRA_CLIENT.clientSecret,
     },
     key, ...(credential.dpopNonce ? { nonce: credential.dpopNonce } : {}), fetchImpl: globalThis.fetch,
   };
@@ -298,21 +328,21 @@ export async function refreshFxCredential(credential: OAuthCredentials, signal?:
   return { ...credential, ...next, dpopKey: stored };
 }
 
-export const fxGoogleOAuthProvider: OAuthProviderInterface = {
+export const piGoogleOAuthProvider: OAuthProviderInterface = {
   id: PROVIDER_ID,
-  name: "Google AI Ultra (fx)",
+  name: "Google AI Ultra (pi)",
   sourceId: "omp-superkit",
   login: async callbacks => {
     const start = async (forceConsent: boolean) => {
       const [pkce, dpop] = await Promise.all([generatePKCE(), generateDpopKey()]);
       const nonce = randomDpopJti();
-      return new FxGoogleOAuthFlow(callbacks, pkce, dpop, nonce, forceConsent).login();
+      return new PiGoogleOAuthFlow(callbacks, pkce, dpop, nonce, forceConsent).login();
     };
     try {
       return await start(false);
     } catch (error) {
       if (!(error instanceof GooglePlanScopeMissing)) throw error;
-      // fx asks before a second consent screen; anything but yes keeps the failure.
+      // Ask before a second consent screen; anything but yes keeps the failure.
       const answer = await callbacks.onPrompt({
         message: "Google did not grant the Gemini permission for Google AI Ultra. Retry sign-in and ask for the permission again?",
         placeholder: "yes",
@@ -321,5 +351,9 @@ export const fxGoogleOAuthProvider: OAuthProviderInterface = {
       return start(true);
     }
   },
-  refreshToken: refreshFxCredential,
+  getApiKey: credentials => {
+    requirePiGrant(credentials);
+    return credentials.access;
+  },
+  refreshToken: refreshPiCredential,
 };

@@ -1,287 +1,201 @@
 /**
- * fx's Google Interactions request body
- * (`vercel-labs/fx`, `src/gateway/gemini_interactions_protocol.zig`).
+ * The Interactions request body exactly as earendil-works/pi#12614 builds it.
  *
- * OMP normalizes the transcript first (`transformMessages`), then this writes
- * fx's wire: one text block before images in a user turn, signed thoughts then
- * one model output then calls in an assistant turn, tool results as
- * `{content}`, valid request-local tool-call ids, and a generation config that
- * always asks for thought summaries and never carries sampling or output-cap
- * fields on this route.
+ * pi's `buildRequest`/`convertMessages` (packages/ai/src/api/google-interactions.ts)
+ * are reproduced field for field so the endpoint receives the same bytes from
+ * the same transcript:
+ *
+ * - `model`, `store: false`, `stream: true`.
+ * - `system_instruction`: the prompt text, text blocks joined with "\n".
+ * - `tools`: `{ type: "function", name, description, parameters }`, the declared
+ *   JSON schema unmodified (pi passes `tool.parameters` through; only strict
+ *   mode rewrites it, and the interactions API does not use strict).
+ * - `generation_config` omitted entirely when empty, else `thinking_level`,
+ *   `thinking_summaries: "auto"`, `max_output_tokens`, `tool_choice`.
+ * - `input`: user_input / thought / model_output / function_call /
+ *   function_result steps with pi's exact merge and sentinel rules.
+ *
+ * Unpaired surrogates are removed (pi's `sanitizeSurrogates`), not replaced.
  */
-import { createHash } from "node:crypto";
-import type { AssistantMessage, Context, ImageContent, Message, Model, SimpleStreamOptions, TextContent, ThinkingContent, Tool } from "@oh-my-pi/pi-ai";
+import type { Context, ImageContent, Model, TextContent, Tool } from "@oh-my-pi/pi-ai";
 import type { GoogleInteractionsOptions } from "@oh-my-pi/pi-ai/providers/google-interactions";
-import { transformMessages } from "@oh-my-pi/pi-ai/providers/transform-messages";
 import { arkToWireSchema, isArkSchema } from "@oh-my-pi/pi-ai/utils/schema";
+import { clampMaxTokensToContext, estimateContextTokens } from "./estimate";
+import { transformPiMessages } from "./transform";
 
+/** Signature Google documents for replaying function calls the model did not sign. */
 export const SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
-
-const DESCRIPTION_MAX_BYTES = 1024;
-const DESCRIPTION_TRUNCATION = "... [truncated]";
 
 type WireText = { type: "text"; text: string };
 type WireImage = { type: "image"; mime_type: string; data: string };
-type ToolResultValue = { content: string };
-export type FxInteractionStep =
-  | { type: "user_input"; content: (WireText | WireImage)[] }
+type WireContent = WireText | WireImage;
+
+export type PiInteractionStep =
+  | { type: "user_input"; content: WireContent[] }
   | { type: "thought"; signature?: string; summary?: WireText[] }
   | { type: "function_call"; id: string; name: string; arguments: Record<string, unknown> }
-  | {
-      type: "function_result";
-      call_id: string;
-      name: string;
-      result: ToolResultValue;
-      is_error: boolean;
-    }
+  | { type: "function_result"; call_id: string; name: string; result: string | WireContent[]; is_error?: true }
   | { type: "model_output"; content: WireText[] };
 
-export interface FxInteractionsRequest {
+export interface PiInteractionsRequest {
   model: string;
   store: false;
   stream: true;
   system_instruction?: string;
-  input: FxInteractionStep[];
   tools?: { type: "function"; name: string; description: string; parameters: unknown }[];
-  generation_config: {
+  generation_config?: {
     thinking_level?: string;
-    thinking_summaries: "auto";
-    tool_choice?: "auto" | "any" | "none";
+    thinking_summaries?: "auto";
+    max_output_tokens?: number;
+    tool_choice?: unknown;
+  };
+  input: PiInteractionStep[];
+}
+
+/**
+ * pi sends a tool's declared JSON Schema untouched (`getJsonSchemaToolParameters(tool, false)`).
+ * OMP tool declarations may carry an ArkType schema, which has no JSON form
+ * until converted; those are converted once, then sent as declared.
+ */
+function piToolDeclaration(tool: Tool) {
+  return {
+    type: "function" as const,
+    name: tool.name,
+    description: tool.description,
+    parameters: isArkSchema(tool.parameters) ? arkToWireSchema(tool.parameters) : tool.parameters,
   };
 }
 
-type ToolChoice = NonNullable<GoogleInteractionsOptions["toolChoice"]>;
-
-/** fx caps every function description at 1,024 UTF-8 bytes. */
-export function cappedDescription(description: string): string {
-  if (Buffer.byteLength(description, "utf8") <= DESCRIPTION_MAX_BYTES) return description;
-  const limit = DESCRIPTION_MAX_BYTES - DESCRIPTION_TRUNCATION.length;
-  let bytes = 0;
-  let end = 0;
-  for (const character of description) {
-    bytes += Buffer.byteLength(character, "utf8");
-    if (bytes > limit) break;
-    end += character.length;
-  }
-  return description.slice(0, end) + DESCRIPTION_TRUNCATION;
+/**
+ * pi sends `toolChoice` verbatim; its vocabulary is the string forms only. The
+ * host's named-tool form (`{ mode: "ANY", allowedFunctionNames }`) has no pi
+ * counterpart, so it keeps this API's documented allow-list shape.
+ */
+function piToolChoice(choice: NonNullable<GoogleInteractionsOptions["toolChoice"]>): unknown {
+  if (typeof choice === "string") return choice;
+  return { allowed_tools: { mode: "any", tools: [...choice.allowedFunctionNames] } };
 }
 
+/** pi's `sanitizeSurrogates`: drop unpaired surrogates instead of replacing them. */
 export function sanitizeSurrogates(text: string): string {
   return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
 }
 
-/**
- * fx keeps a signed turn's id verbatim and hashes other nonportable ids once.
- */
-function projectToolCallIds(messages: Message[]): Map<string, string> {
-  const ids = new Map<string, string>();
-  const protectedIds = new Set<string>();
-  for (const message of messages) {
-    if (message.role === "assistant") {
-      const signed = message.content.some(block => block.type === "thinking" && block.thinkingSignature !== undefined);
+function convertContent(content: TextContent | ImageContent): WireContent {
+  return content.type === "text"
+    ? { type: "text", text: sanitizeSurrogates(content.text) }
+    : { type: "image", mime_type: content.mimeType, data: content.data };
+}
+
+function convertMessages(model: Model<"google-interactions">, context: Context): PiInteractionStep[] {
+  const steps: PiInteractionStep[] = [];
+  // pi passes no id normalizer here, so tool call ids replay verbatim.
+  for (const message of transformPiMessages(context.messages, model)) {
+    // pi's converter emits steps for user, assistant and toolResult only.
+    if (message.role === "user") {
+      const content =
+        typeof message.content === "string"
+          ? [{ type: "text" as const, text: sanitizeSurrogates(message.content) }]
+          : message.content.map(convertContent);
+      if (content.length > 0) steps.push({ type: "user_input", content });
+    } else if (message.role === "assistant") {
+      let signed = false;
       for (const block of message.content) {
-        if (block.type !== "toolCall") continue;
-        if (block.id.length === 0) throw new Error("Invalid tool call id");
-        if (!ids.has(block.id)) ids.set(block.id, block.id);
-        if (signed) protectedIds.add(block.id);
+        if (block.type === "thinking") {
+          signed ||= Boolean(block.thinkingSignature);
+          steps.push({
+            type: "thought",
+            ...(block.thinkingSignature && { signature: block.thinkingSignature }),
+            ...(block.thinking.trim() && {
+              summary: [{ type: "text", text: sanitizeSurrogates(block.thinking) }],
+            }),
+          });
+        } else if (block.type === "text") {
+          if (!block.text) continue;
+          const previous = steps.at(-1);
+          const text = { type: "text" as const, text: sanitizeSurrogates(block.text) };
+          if (previous?.type === "model_output") previous.content = [...(previous.content ?? []), text];
+          else steps.push({ type: "model_output", content: [text] });
+        } else if (block.type === "toolCall") {
+          // Gemini rejects a current-turn call without a signed thought before it.
+          if (!signed) {
+            steps.push({ type: "thought", signature: SKIP_THOUGHT_SIGNATURE });
+            signed = true;
+          }
+          steps.push({ type: "function_call", id: block.id, name: block.name, arguments: block.arguments });
+        }
       }
     } else if (message.role === "toolResult") {
-      if (message.toolCallId.length === 0) throw new Error("Invalid tool call id");
-      if (!ids.has(message.toolCallId)) ids.set(message.toolCallId, message.toolCallId);
-    }
-  }
-  const used = new Set(ids.values());
-  for (const source of [...ids.keys()]) {
-    if (/^[A-Za-z0-9_-]{1,64}$/.test(source)) continue;
-    if (protectedIds.has(source)) continue;
-    const digest = createHash("sha256").update(source).digest("hex").slice(0, 40);
-    for (let attempt = 0; attempt <= ids.size; attempt++) {
-      const candidate = `fx_${digest}_${attempt}`;
-      if (used.has(candidate)) continue;
-      ids.set(source, candidate);
-      used.add(candidate);
-      break;
-    }
-    if (ids.get(source) === source) throw new Error("Tool call id mapping exhausted");
-  }
-  return ids;
-}
-
-function wireImage(image: ImageContent): WireImage {
-  // Keep the bytes fx verified, normalized to standard padded base64.
-  return { type: "image", mime_type: image.mimeType, data: Buffer.from(image.data, "base64").toString("base64") };
-}
-
-function userTurn(content: string | (TextContent | ImageContent)[]): FxInteractionStep {
-  const parts = typeof content === "string" ? [{ type: "text" as const, text: content }] : content;
-  const text = parts
-    .filter((item): item is { type: "text"; text: string } => item.type === "text")
-    .map(item => sanitizeSurrogates(item.text))
-    .join("\n\n");
-  const images = parts
-    .filter((item): item is ImageContent => item.type === "image")
-    .map(wireImage);
-  // fx writes the text block first, and keeps it (empty) when there are no images.
-  const blocks: (WireText | WireImage)[] = text.length > 0 || images.length === 0 ? [{ type: "text", text }] : [];
-  return { type: "user_input", content: [...blocks, ...images] };
-}
-
-function assistantTurn(
-  message: AssistantMessage,
-  wireIds: Map<string, string>,
-  original?: AssistantMessage,
-): FxInteractionStep[] {
-  const steps: FxInteractionStep[] = [];
-  // A native turn's own thoughts include blank summaries the transform drops;
-  // foreign turns still use the transform's demoted/paired blocks.
-  const source = original ?? message;
-  const thoughts = source.content.filter(
-    (block): block is ThinkingContent => block.type === "thinking" && block.thinkingSignature !== undefined,
-  );
-  const thoughtSteps: FxInteractionStep[] = [];
-  for (const block of thoughts) {
-    const summary = block.thinking.length > 0 ? sanitizeSurrogates(block.thinking) : "";
-    thoughtSteps.push({
-      type: "thought",
-      signature: block.thinkingSignature,
-      summary: summary.length > 0 ? [{ type: "text", text: summary }] : [],
-    });
-  }
-  steps.push(...thoughtSteps);
-  const text = message.content
-    .filter((block): block is { type: "text"; text: string } => block.type === "text" && block.text.length > 0)
-    .map(block => sanitizeSurrogates(block.text))
-    .join("");
-  if (text) steps.push({ type: "model_output", content: [{ type: "text", text }] });
-
-  const calls = message.content.filter(block => block.type === "toolCall");
-  if (calls.length > 0) {
-    // fx emits the documented placeholder when the turn carries no stored
-    // thought replay, and Gemini rejects an unsigned call outright.
-    if (thoughts.length === 0) steps.push({ type: "thought", signature: SKIP_THOUGHT_SIGNATURE });
-    for (const call of calls) {
+      const images = message.content.filter((item): item is ImageContent => item.type === "image");
+      const text = message.content
+        .filter((item): item is TextContent => item.type === "text")
+        .map(item => item.text)
+        .join("\n");
       steps.push({
-        type: "function_call",
-        id: wireIds.get(call.id) ?? call.id,
-        name: call.name,
-        arguments: call.arguments,
+        type: "function_result",
+        call_id: message.toolCallId,
+        name: message.toolName,
+        result:
+          images.length > 0
+            ? [
+                ...(text ? [{ type: "text" as const, text: sanitizeSurrogates(text) }] : []),
+                ...images.map(convertContent),
+              ]
+            : sanitizeSurrogates(text),
+        ...(message.isError && { is_error: true as const }),
       });
     }
   }
   return steps;
 }
 
-function toolResult(
-  message: Extract<Message, { role: "toolResult" }>,
-  name: string,
-  callId: string,
-): FxInteractionStep {
-  const text = message.content
-    .filter((block): block is { type: "text"; text: string } => block.type === "text")
-    .map(block => sanitizeSurrogates(block.text))
-    .join("\n");
-  const result: ToolResultValue = { content: text };
-  return {
-    type: "function_result",
-    call_id: callId,
-    name,
-    result,
-    is_error: message.isError,
-  };
-}
-
-function convertMessages(model: Model<"google-interactions">, context: Context): FxInteractionStep[] {
-  // Keep foreign ids for fx's alias hash; the transform still repairs pairing.
-  const messages = transformMessages(context.messages, model, id => id);
-  const wireIds = projectToolCallIds(messages);
-  const callNames = new Map<string, string>();
-  const originals = new Map<number, AssistantMessage>();
-  for (const message of context.messages) {
-    if (message.role === "assistant") originals.set(message.timestamp, message);
-  }
-  const steps: FxInteractionStep[] = [];
-
-  for (const message of messages) {
-    if (message.role === "user" || message.role === "developer") {
-      steps.push(userTurn(message.content));
-      continue;
-    }
-    if (message.role === "toolResult") {
-      steps.push(toolResult(
-        message,
-        message.toolName || callNames.get(message.toolCallId) || "",
-        wireIds.get(message.toolCallId) ?? message.toolCallId,
-      ));
-      continue;
-    }
-    if (message.role !== "assistant") continue;
-    for (const block of message.content) {
-      if (block.type === "toolCall") callNames.set(block.id, block.name);
-    }
-    const original = originals.get(message.timestamp);
-    const sameModel = original !== undefined &&
-      original.model === model.id &&
-      original.provider === model.provider &&
-      original.api === model.api;
-    steps.push(...assistantTurn(message, wireIds, sameModel ? original : undefined));
-  }
-  return steps;
-}
-
-function selectTools(
-  tools: readonly Tool[] | undefined,
-  choice: ToolChoice | undefined,
-): { declarations: FxInteractionsRequest["tools"]; toolChoice?: "auto" | "any" | "none" } {
-  if (!tools || tools.length === 0 || choice === "none") return { declarations: undefined };
-  let selected = tools;
-  let mode: "auto" | "any" = "auto";
-  if (choice === "any") mode = "any";
-  if (choice && typeof choice === "object") {
-    const allowed = new Set(choice.allowedFunctionNames);
-    selected = tools.filter(tool => allowed.has(tool.name));
-    mode = "any";
-  }
-  const declarations = selected.map(tool => {
-    const parameters = isArkSchema(tool.parameters) ? arkToWireSchema(tool.parameters) : tool.parameters;
-    return {
-      type: "function" as const,
-      name: tool.name,
-      description: cappedDescription(tool.description || ""),
-      parameters,
-    };
-  });
-  if (declarations.length === 0) return { declarations: undefined };
-  return { declarations, toolChoice: mode };
-}
-
-type BuilderOptions = GoogleInteractionsOptions & Pick<SimpleStreamOptions, "disableReasoning" | "reasoning" | "stopSequences"> & { seed?: number };
-
-function thinkingLevel(model: Model<"google-interactions">, options: BuilderOptions): string | undefined {
-  if (!model.reasoning || options.disableReasoning === true) return undefined;
-  const selected = (options.reasoning ?? options.thinkingLevel)?.toLowerCase();
-  if (!selected || selected === "auto") return undefined;
-  return selected;
-}
-
-export function buildFxInteractionsRequest(
+/**
+ * pi's `buildRequest`. OMP carries the prompt as `Context.systemPrompt`
+ * blocks, which pi's `getSystemMessageText` would render as the message
+ * content plus its sections, non-empty parts joined with a blank line.
+ */
+export function buildPiInteractionsRequest(
   model: Model<"google-interactions">,
   context: Context,
-  options: BuilderOptions = {},
-): FxInteractionsRequest {
-  const { declarations, toolChoice } = selectTools(context.tools, options.toolChoice);
-  const level = thinkingLevel(model, options);
+  options: GoogleInteractionsOptions = {},
+): PiInteractionsRequest {
+  // pi renders a system message as its content plus each section, joining the
+  // non-empty parts with a blank line (`getSystemMessageText`).
   const systemInstruction = (context.systemPrompt ?? []).filter(part => part.length > 0).join("\n\n");
+  // pi resolves tools through an ordered name-keyed map: a later declaration
+  // replaces the earlier one but keeps its position.
+  const roster = new Map<string, Tool>();
+  for (const tool of context.tools ?? []) roster.set(tool.name, tool);
+  const tools = [...roster.values()].map(piToolDeclaration);
+
+  const generationConfig: NonNullable<PiInteractionsRequest["generation_config"]> = {};
+  if (options.thinkingLevel) {
+    // pi's `thinking_level` is its lowercase level name (`low`, `xhigh`); the
+    // host maps efforts to Google's enum casing, so lower it back.
+    generationConfig.thinking_level = options.thinkingLevel.toLowerCase();
+    generationConfig.thinking_summaries = "auto";
+  }
+  // pi's `buildRequest` sends a cap only when the caller supplied one: its
+  // simple path fills the model default first, while a direct stream call with
+  // no cap omits `max_output_tokens` entirely.
+  if (options.maxTokens !== undefined) {
+    generationConfig.max_output_tokens = clampMaxTokensToContext(
+      // A row without a window has no room to fit; pi's rows always carry one.
+      model.contextWindow ?? 0,
+      // pi estimates the transcript's own tool declarations, not the wire objects.
+      estimateContextTokens(context.messages, systemInstruction, context.tools),
+      options.maxTokens,
+    );
+  }
+  if (tools.length > 0 && options.toolChoice) generationConfig.tool_choice = piToolChoice(options.toolChoice);
+
   return {
     model: model.id,
     store: false,
     stream: true,
-    ...(systemInstruction ? { system_instruction: sanitizeSurrogates(systemInstruction) } : {}),
+    ...(systemInstruction && { system_instruction: sanitizeSurrogates(systemInstruction) }),
+    ...(tools.length > 0 && { tools }),
+    ...(Object.keys(generationConfig).length > 0 && { generation_config: generationConfig }),
     input: convertMessages(model, context),
-    ...(declarations ? { tools: declarations } : {}),
-    generation_config: {
-      ...(level ? { thinking_level: level } : {}),
-      thinking_summaries: "auto",
-      ...(toolChoice ? { tool_choice: toolChoice } : {}),
-    },
   };
 }

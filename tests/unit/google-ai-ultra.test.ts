@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,15 +8,16 @@ import { Effort } from "@oh-my-pi/pi-catalog/effort";
 import { registerOAuthProvider } from "@oh-my-pi/pi-ai/oauth";
 import { generateDpopKey } from "@oh-my-pi/pi-ai/oauth/dpop";
 import {
-  GOOGLE_AI_ULTRA_CLIENT,
-  fxGoogleOAuthProvider,
-  refreshFxCredential,
+  PI_GOOGLE_AI_ULTRA_CLIENT,
+  piGoogleOAuthProvider,
+  piUserAgent,
+  refreshPiCredential,
 } from "../../google-ai-ultra/auth";
-import { buildFxInteractionsRequest, sanitizeSurrogates } from "../../google-ai-ultra/request";
-import type { FxInteractionsRequest } from "../../google-ai-ultra/request";
-import { FX_USER_AGENT, streamFxInteractions } from "../../google-ai-ultra/index";
+import { buildPiInteractionsRequest, sanitizeSurrogates, SKIP_THOUGHT_SIGNATURE } from "../../google-ai-ultra/request";
+import type { PiInteractionsRequest } from "../../google-ai-ultra/request";
+import { streamPiInteractions } from "../../google-ai-ultra/index";
 
-registerOAuthProvider(fxGoogleOAuthProvider);
+registerOAuthProvider(piGoogleOAuthProvider);
 
 const model: Model<"google-interactions"> = {
   id: "gemini-4-hydrogen",
@@ -52,13 +52,18 @@ const readTool = {
 
 function conversation(): Context {
   return {
-    systemPrompt: ["Test system instruction."],
+    systemPrompt: ["You are a test."],
     tools: [readTool] as never,
     messages: [
       { role: "user", content: "hello", timestamp: 1 },
       {
-        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 2,
+        role: "assistant",
+        api: "google-interactions",
+        provider: "google-ai-ultra",
+        model: "gemini-4-hydrogen",
+        usage,
+        stopReason: "toolUse",
+        timestamp: 2,
         content: [
           { type: "thinking", thinking: "why", thinkingSignature: "sig-1" },
           { type: "text", text: "first" },
@@ -67,74 +72,71 @@ function conversation(): Context {
         ],
       },
       {
-        role: "toolResult", toolCallId: "call_1", toolName: "read", isError: false, timestamp: 3,
+        role: "toolResult",
+        toolCallId: "call_1",
+        toolName: "read",
+        isError: false,
+        timestamp: 3,
         content: [{ type: "text", text: "contents" }],
       },
       {
-        role: "user", timestamp: 4,
-        content: [{ type: "text", text: "and this" }, { type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }],
+        role: "user",
+        timestamp: 4,
+        content: [{ type: "text", text: "and this" }, { type: "image", mimeType: "image/png", data: "AAA" }],
       },
     ],
   };
 }
 
-const expectedBody: FxInteractionsRequest = {
+/** The body pi's `buildRequest` produces for `conversation()`. */
+const expectedBody: PiInteractionsRequest = {
   model: "gemini-4-hydrogen",
   store: false,
   stream: true,
-  system_instruction: "Test system instruction.",
-  tools: [{
-    type: "function", name: "read", description: "Read a file",
-    parameters: {
-      type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false,
+  system_instruction: "You are a test.",
+  tools: [
+    {
+      type: "function",
+      name: "read",
+      description: "Read a file",
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string" } },
+        required: ["path"],
+        additionalProperties: false,
+      },
     },
-  }],
-  generation_config: { thinking_level: "high", thinking_summaries: "auto", tool_choice: "auto" },
+  ],
+  generation_config: { thinking_level: "high", thinking_summaries: "auto", max_output_tokens: 2048 },
   input: [
     { type: "user_input", content: [{ type: "text", text: "hello" }] },
     { type: "thought", signature: "sig-1", summary: [{ type: "text", text: "why" }] },
-    { type: "model_output", content: [{ type: "text", text: "firstsecond" }] },
+    { type: "model_output", content: [{ type: "text", text: "first" }, { type: "text", text: "second" }] },
     { type: "function_call", id: "call_1", name: "read", arguments: { path: "x" } },
-    {
-      type: "function_result", call_id: "call_1", name: "read",
-      result: { content: "contents" }, is_error: false,
-    },
+    { type: "function_result", call_id: "call_1", name: "read", result: "contents" },
     {
       type: "user_input",
-      content: [{ type: "text", text: "and this" }, { type: "image", mime_type: "image/png", data: "iVBORw0KGgo=" }],
+      content: [{ type: "text", text: "and this" }, { type: "image", mime_type: "image/png", data: "AAA" }],
     },
   ],
 };
 
-test("the body matches fx's interactions request field for field", () => {
-  expect(buildFxInteractionsRequest(model, conversation(), { thinkingLevel: "HIGH", maxTokens: 2048 } as never))
+test("the body is pi's buildRequest, field for field", () => {
+  expect(buildPiInteractionsRequest(model, conversation(), { thinkingLevel: "HIGH", maxTokens: 2048 } as never))
     .toEqual(expectedBody);
 });
 
-test("fx sends neither sampling fields nor an output cap on the plan route", () => {
-  const body = buildFxInteractionsRequest(model, { messages: [] }, {
-    temperature: 0.25, topP: 0.8, topK: 40, seed: 97, stopSequences: ["END"], maxTokens: 100,
-    thinkingLevel: "XHIGH", hideThinkingSummary: true,
-  } as never);
-  expect(body.generation_config).toEqual({ thinking_level: "xhigh", thinking_summaries: "auto" });
+test("a turn with no caller cap omits max_output_tokens, as pi's buildRequest does", () => {
+  const body = buildPiInteractionsRequest(model, conversation(), {});
+  expect(body.generation_config?.max_output_tokens).toBeUndefined();
 });
 
-test("fx omits the thinking level and still asks for summaries when reasoning is disabled", () => {
-  const thinkingModel: Model<"google-interactions"> = {
-    ...model,
-    thinking: { mode: "google-level", efforts: [Effort.Low, Effort.High], requiresEffort: true },
-  };
-  const body = buildFxInteractionsRequest(thinkingModel, { messages: [] }, { disableReasoning: true } as never);
-  expect(body.generation_config).toEqual({ thinking_summaries: "auto" });
-});
-
-
-test("system_instruction drops unpaired surrogates", () => {
+test("system_instruction drops unpaired surrogates, as pi's buildRequest does", () => {
   const context: Context = { systemPrompt: ["A\uD800B"], messages: [] };
-  expect(buildFxInteractionsRequest(model, context, {}).system_instruction).toBe("AB");
+  expect(buildPiInteractionsRequest(model, context, {}).system_instruction).toBe("AB");
 });
 
-test("fx preserves a whitespace-only thought summary", () => {
+test("a signed thought with empty text replays as a bare signed thought", () => {
   const context: Context = {
     messages: [{
       role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
@@ -142,25 +144,12 @@ test("fx preserves a whitespace-only thought summary", () => {
       content: [{ type: "thinking", thinking: "  ", thinkingSignature: "sig-2" }],
     }],
   };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "thought", signature: "sig-2", summary: [{ type: "text", text: "  " }] },
+  expect(buildPiInteractionsRequest(model, context, {}).input).toEqual([
+    { type: "thought", signature: "sig-2" },
   ]);
 });
 
-test("a signed thought with no text gets fx's empty summary array", () => {
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-hydrogen", usage, stopReason: "stop", timestamp: 1,
-      content: [{ type: "thinking", thinking: "", thinkingSignature: "sig-empty" }],
-    }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "thought", signature: "sig-empty", summary: [] },
-  ]);
-});
-
-test("fx inserts its unsigned-call thought before a call without a signed thought", () => {
+test("an unsigned empty thought is dropped and its call gets pi's skip sentinel", () => {
   const context: Context = {
     messages: [{
       role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
@@ -169,27 +158,24 @@ test("fx inserts its unsigned-call thought before a call without a signed though
         { type: "thinking", thinking: "" },
         { type: "toolCall", id: "call_2", name: "read", arguments: {} },
       ],
-    }, { role: "toolResult", toolCallId: "call_2", toolName: "read", isError: false, timestamp: 2, content: [{ type: "text", text: "x" }] }],
+    }],
   };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "thought", signature: "skip_thought_signature_validator" },
+  // pi's transformMessages drops the empty unsigned thought and synthesizes the
+  // missing result; convertMessages then signs the call with the skip sentinel.
+  expect(buildPiInteractionsRequest(model, context, {}).input).toEqual([
+    { type: "thought", signature: SKIP_THOUGHT_SIGNATURE },
     { type: "function_call", id: "call_2", name: "read", arguments: {} },
-    { type: "function_result", call_id: "call_2", name: "read", result: { content: "x" }, is_error: false },
+    {
+      type: "function_result",
+      call_id: "call_2",
+      name: "read",
+      result: "No result provided",
+      is_error: true,
+    },
   ]);
 });
 
-test("fx uses its unsigned-call placeholder when the turn has no signed thought", () => {
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-      content: [{ type: "toolCall", id: "call_3", name: "read", arguments: {}, thoughtSignature: "sig-call" }],
-    }, { role: "toolResult", toolCallId: "call_3", toolName: "read", isError: false, timestamp: 2, content: [] }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input[0]).toEqual({ type: "thought", signature: "skip_thought_signature_validator" });
-});
-
-test("OMP demotes another model's thinking to fenced text", () => {
+test("another model's thinking is dropped, not replayed as visible text", () => {
   const context: Context = {
     messages: [{
       role: "assistant", api: "anthropic-messages", provider: "anthropic",
@@ -200,146 +186,12 @@ test("OMP demotes another model's thinking to fenced text", () => {
       ],
     }],
   } as Context;
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "model_output", content: [{ type: "text", text: "```thinking\nforeign reasoning\n```answer" }] },
+  expect(buildPiInteractionsRequest(model, context, {}).input).toEqual([
+    { type: "model_output", content: [{ type: "text", text: "answer" }] },
   ]);
 });
 
-test("keyword-shaped parameter names stay literal, without aliases", () => {
-  const keywordTool = {
-    name: "convert", description: "Convert",
-    parameters: {
-      type: "object",
-      properties: { from: { type: "string" } },
-      required: ["from"],
-    },
-  };
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-      content: [{ type: "toolCall", id: "call", name: "convert", arguments: { from: "original" } }],
-    }, { role: "toolResult", toolCallId: "call", toolName: "convert", isError: false, timestamp: 2, content: [] }],
-    tools: [keywordTool] as never,
-  };
-  const body = buildFxInteractionsRequest(model, context, {});
-  expect(body.tools?.[0]?.parameters).toEqual(keywordTool.parameters);
-  expect(body.input[1]).toEqual({ type: "function_call", id: "call", name: "convert", arguments: { from: "original" } });
-});
-
-test("fx caps a function description at 1,024 UTF-8 bytes", () => {
-  const context: Context = {
-    messages: [],
-    tools: [{ name: "read", description: "x".repeat(2_000), parameters: readTool.parameters }] as never,
-  };
-  const description = buildFxInteractionsRequest(model, context, {}).tools?.[0]?.description ?? "";
-  expect(description).toHaveLength(1_024);
-  expect(description.endsWith("... [truncated]")).toBe(true);
-});
-
-
-
-
-test("tool_choice none drops tools and any choice, like fx's empty selection", () => {
-  const context: Context = { messages: [], tools: [readTool] as never };
-  const body = buildFxInteractionsRequest(model, context, { toolChoice: "none" } as never);
-  expect(body.tools).toBeUndefined();
-  expect(body.generation_config.tool_choice).toBeUndefined();
-});
-
-test("tool_choice any keeps tools and sends any", () => {
-  const context: Context = { messages: [], tools: [readTool] as never };
-  const body = buildFxInteractionsRequest(model, context, { toolChoice: "any" } as never);
-  expect(body.tools).toHaveLength(1);
-  expect(body.generation_config.tool_choice).toBe("any");
-});
-
-test("an allowed-tools selection filters declarations and asks for any", () => {
-  const otherTool = { ...readTool, name: "write", description: "Write" };
-  const context: Context = { messages: [], tools: [readTool, otherTool] as never };
-  const body = buildFxInteractionsRequest(model, context, {
-    toolChoice: { mode: "ANY", allowedFunctionNames: ["read"] },
-  } as never);
-  expect(body.tools?.map(tool => tool.name)).toEqual(["read"]);
-  expect(body.generation_config.tool_choice).toBe("any");
-});
-
-test("fx projects nonportable tool call ids for the wire", () => {
-  const context: Context = {
-    messages: [
-      {
-        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-        content: [{ type: "toolCall", id: " c ", name: "read", arguments: {} }],
-      },
-      { role: "toolResult", toolCallId: " c ", toolName: "read", isError: false, timestamp: 2, content: [] },
-    ],
-  };
-  const steps = buildFxInteractionsRequest(model, context, {}).input;
-  const call = steps.find(step => step.type === "function_call");
-  const result = steps.find(step => step.type === "function_result");
-  expect(call).toMatchObject({ type: "function_call", name: "read" });
-  expect((call as { id: string }).id).toMatch(/^fx_[0-9a-f]{40}_0$/);
-  expect((result as { call_id: string }).call_id).toBe((call as { id: string }).id);
-});
-
-test("OMP's repair supplies fx a result for a call that has none", () => {
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-      content: [{ type: "toolCall", id: "call", name: "read", arguments: {} }],
-    }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "thought", signature: "skip_thought_signature_validator" },
-    { type: "function_call", id: "call", name: "read", arguments: {} },
-    { type: "function_result", call_id: "call", name: "read", result: { content: "No result provided" }, is_error: true },
-  ]);
-});
-
-
-test("OMP keeps an aborted text turn's partial output", () => {
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-hydrogen", usage, stopReason: "aborted", timestamp: 1,
-      content: [{ type: "text", text: "partial" }],
-    }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "model_output", content: [{ type: "text", text: "partial" }] },
-  ]);
-});
-
-test("fx drops an aborted foreign thinking turn without visible text", () => {
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-neon", usage, stopReason: "aborted", timestamp: 1,
-      content: [{ type: "thinking", thinking: "incomplete reasoning", thinkingSignature: "old-signature" }],
-    }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([]);
-});
-
-test("an errored turn's call and its result stay paired", () => {
-  const context: Context = {
-    messages: [
-      {
-        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-        model: "gemini-4-hydrogen", usage, stopReason: "error", timestamp: 1,
-        content: [{ type: "toolCall", id: "call-e", name: "read", arguments: {} }],
-      },
-      { role: "toolResult", toolCallId: "call-e", toolName: "read", isError: false, timestamp: 2, content: [] },
-    ],
-  };
-  const steps = buildFxInteractionsRequest(model, context, {}).input;
-  expect(steps.find(step => step.type === "function_call")).toMatchObject({ id: "call-e" });
-  expect(steps.find(step => step.type === "function_result")).toMatchObject({ call_id: "call-e" });
-});
-
-test("an errored assistant turn's visible text is replayed", () => {
+test("an errored turn is not replayed, as in pi", () => {
   const context: Context = {
     messages: [
       { role: "user", content: "hi", timestamp: 1 },
@@ -350,194 +202,69 @@ test("an errored assistant turn's visible text is replayed", () => {
       },
     ],
   };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
+  expect(buildPiInteractionsRequest(model, context, {}).input).toEqual([
     { type: "user_input", content: [{ type: "text", text: "hi" }] },
-    { type: "model_output", content: [{ type: "text", text: "partial" }] },
   ]);
 });
 
-test("fx resolves a result's name from its call when the result omits it", () => {
+test("a usage anchor already covers the prompt, so the cap is not counted twice", () => {
+  // pi: usage 1,020,000 with a 1,048,576 window and a 4,096/15% margin leaves 24,480.
   const context: Context = {
+    systemPrompt: ["abc"],
     messages: [
+      { role: "user", content: "hi", timestamp: 1 },
       {
         role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-        content: [{ type: "toolCall", id: "call-9", name: "read", arguments: {} }],
-      },
-      { role: "toolResult", toolCallId: "call-9", toolName: "", isError: false, timestamp: 2, content: [] },
-    ],
-  };
-  const result = buildFxInteractionsRequest(model, context, {}).input.find(step => step.type === "function_result");
-  expect(result).toMatchObject({ name: "read", result: { content: "" } });
-});
-
-test("empty user content keeps fx's empty text block", () => {
-  const context: Context = { messages: [{ role: "user", content: [], timestamp: 1 }] };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "user_input", content: [{ type: "text", text: "" }] },
-  ]);
-});
-
-test("OMP drops a tool result that has no call", () => {
-  const context: Context = {
-    messages: [{ role: "toolResult", toolCallId: "empty", toolName: "", isError: false, timestamp: 1, content: [] }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([]);
-});
-
-test("an empty tool result becomes an empty content string", () => {
-  const context: Context = {
-    messages: [
-      {
-        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-        content: [{ type: "toolCall", id: "empty", name: "read", arguments: {} }],
-      },
-      { role: "toolResult", toolCallId: "empty", toolName: "", isError: false, timestamp: 2, content: [] },
-    ],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input.find(step => step.type === "function_result"))
-    .toMatchObject({ name: "read", result: { content: "" } });
-});
-
-
-
-
-
-
-
-
-
-test("an empty-signature thought with a summary is replayed", () => {
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-hydrogen", usage, stopReason: "stop", timestamp: 1,
-      content: [{ type: "thinking", thinking: "why", thinkingSignature: "" }],
-    }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "thought", signature: "", summary: [{ type: "text", text: "why" }] },
-  ]);
-});
-
-test("a blank native thought is replayed with an empty signature", () => {
-  const context: Context = {
-    messages: [{
-      role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-      model: "gemini-4-hydrogen", usage, stopReason: "stop", timestamp: 1,
-      content: [{ type: "thinking", thinking: "", thinkingSignature: "" }],
-    }],
-  };
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "thought", signature: "", summary: [] },
-  ]);
-});
-
-
-
-
-
-
-
-test("a foreign nonportable id is hashed before normalization", () => {
-  const source = "call:0";
-  const digest = createHash("sha256").update(source).digest("hex").slice(0, 40);
-  const context: Context = {
-    messages: [
-      {
-        role: "assistant", api: "openai-completions", provider: "openai",
-        model: "gpt-5", usage, stopReason: "toolUse", timestamp: 1,
-        content: [{ type: "toolCall", id: source, name: "read", arguments: {} }],
-      },
-      {
-        role: "toolResult", toolCallId: source, toolName: "read", isError: false, timestamp: 2,
+        model: "gemini-4-hydrogen", stopReason: "stop", timestamp: 2,
+        usage: { input: 1_020_000, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 1_020_000,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
         content: [{ type: "text", text: "ok" }],
       },
     ],
-  } as Context;
-  expect(buildFxInteractionsRequest(model, context, {}).input.find(step => step.type === "function_call"))
-    .toMatchObject({ id: `fx_${digest}_0` });
-});
-
-test("an image-bearing tool result sends its text", () => {
-  const context: Context = {
-    messages: [
-      {
-        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-        content: [{ type: "toolCall", id: "call-img", name: "read", arguments: {} }],
-      },
-      {
-        role: "toolResult", toolCallId: "call-img", toolName: "read", isError: false, timestamp: 2,
-        content: [{ type: "text", text: "shot" }, { type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }],
-      },
-    ],
   };
-  expect(buildFxInteractionsRequest(model, context, {}).input.find(step => step.type === "function_result"))
-    .toMatchObject({ result: { content: "shot" } });
+  const body = buildPiInteractionsRequest(model, context, { maxTokens: 65_536 });
+  expect(body.generation_config?.max_output_tokens).toBe(24_480);
 });
 
-test("user image data is sent as canonical base64", () => {
-  const context = {
-    messages: [{ role: "user", timestamp: 1, content: [{ type: "image", mimeType: "image/png", data: "iVBORw0KGgo= " }] }],
-  } as Context;
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "user_input", content: [{ type: "image", mime_type: "image/png", data: "iVBORw0KGgo=" }] },
-  ]);
-});
-
-test("a developer message becomes a user input", () => {
-  const context = { messages: [{ role: "developer", content: "policy", timestamp: 1 }] } as Context;
-  expect(buildFxInteractionsRequest(model, context, {}).input).toEqual([
-    { type: "user_input", content: [{ type: "text", text: "policy" }] },
-  ]);
-});
-
-
-
-
-
-
-test("fx keeps a signed turn's nonportable tool call id verbatim", () => {
+test("a later declaration of a tool replaces the earlier one in its position", () => {
   const context: Context = {
-    messages: [
-      {
-        role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-        model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp: 1,
-        content: [
-          { type: "thinking", thinking: "why", thinkingSignature: "sig-turn" },
-          { type: "toolCall", id: "call:0", name: "read", arguments: {} },
-        ],
-      },
-      { role: "toolResult", toolCallId: "call:0", toolName: "read", isError: false, timestamp: 2, content: [] },
-    ],
+    messages: [],
+    tools: [
+      { name: "a", description: "first", parameters: { type: "object", properties: {} } },
+      { name: "b", description: "b", parameters: { type: "object", properties: {} } },
+      { name: "a", description: "second", parameters: { type: "object", properties: {} } },
+    ] as never,
   };
-  const steps = buildFxInteractionsRequest(model, context, {}).input;
-  expect(steps.find(step => step.type === "function_call")).toMatchObject({ id: "call:0" });
-  expect(steps.find(step => step.type === "function_result")).toMatchObject({ call_id: "call:0" });
+  expect(buildPiInteractionsRequest(model, context, {}).tools?.map(tool => [tool.name, tool.description]))
+    .toEqual([["a", "second"], ["b", "b"]]);
 });
 
-test("each call keeps one alias across its own turn", () => {
-  const call = (timestamp: number) => ({
-    role: "assistant", api: "google-interactions", provider: "google-ai-ultra",
-    model: "gemini-4-hydrogen", usage, stopReason: "toolUse", timestamp,
-    content: [{ type: "toolCall", id: "call:0", name: "read", arguments: {} }],
-  });
-  const result = (timestamp: number) => ({
-    role: "toolResult", toolCallId: "call:0", toolName: "read", isError: false, timestamp, content: [],
-  });
-  const steps = buildFxInteractionsRequest(model, { messages: [call(1), result(2), call(3), result(4)] } as never, {}).input;
-  const ids = steps.filter(step => step.type === "function_call").map(step => (step as { id: string }).id);
-  expect(ids).toHaveLength(2);
-  for (const [index, step] of steps.filter(step => step.type === "function_result").entries()) {
-    expect((step as { call_id: string }).call_id).toBe(ids[index]);
-  }
+test("a declared JSON Schema is sent untouched, as pi passes it through", () => {
+  const context: Context = {
+    messages: [],
+    tools: [{
+      name: "raw",
+      description: "",
+      parameters: { type: "object", properties: { value: {} }, additionalProperties: false },
+    }] as never,
+  };
+  expect(buildPiInteractionsRequest(model, context, {}).tools).toEqual([
+    {
+      type: "function",
+      name: "raw",
+      description: "",
+      parameters: { type: "object", properties: { value: {} }, additionalProperties: false },
+    },
+  ]);
 });
 
 test("unpaired surrogates are removed, not replaced", () => {
   expect(sanitizeSurrogates("a\uD800b")).toBe("ab");
   expect(sanitizeSurrogates("🙈")).toBe("🙈");
+});
+
+test("pi's User-Agent names pi and its version", () => {
+  expect(piUserAgent()).toMatch(/^pi\/1\.8\.0 \(.+; bun\/.+; .+\)$/);
 });
 
 const completeSse = [
@@ -547,48 +274,72 @@ const completeSse = [
   'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":12,"total_input_tokens":10,"total_output_tokens":2}}}\n\n',
 ].join("");
 
-test("the stream sends fx's URL, exact headers and body exactly once", async () => {
-  const captured: { url: string; headers: Record<string, string>; body: unknown; decompress?: boolean; redirect?: RequestInit["redirect"] }[] = [];
+test("the stream sends pi's body, User-Agent and OMP's access token, exactly once", async () => {
+  const captured: { url: string; headers: Record<string, string>; body: unknown }[] = [];
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     captured.push({
-      url: String(input), headers: Object.fromEntries(new Headers(init?.headers)), body: JSON.parse(String(init?.body)),
-      decompress: (init as { decompress?: boolean } | undefined)?.decompress,
-      redirect: init?.redirect,
+      url: String(input),
+      headers: Object.fromEntries(new Headers(init?.headers)),
+      body: JSON.parse(String(init?.body)),
     });
     return new Response(completeSse, { status: 200, headers: { "content-type": "text/event-stream" } });
   }) as never;
 
-  const stream = streamFxInteractions(model, conversation(), {
-    apiKey: "omp-db-access-token", thinkingLevel: "HIGH", maxTokens: 2048,
-    headers: { Accept: "text/event-stream", "x-goog-api-key": "forbidden", DPoP: "forbidden" },
+  const stream = streamPiInteractions(model, conversation(), {
+    apiKey: "omp-db-access-token",
+    thinkingLevel: "HIGH",
+    maxTokens: 2048,
     fetch: fetchImpl,
   } as never);
-  for await (const _ of stream) { /* drain the real SSE parser */ }
+  for await (const _ of stream) {
+    // drain the real SSE parser
+  }
 
   expect(captured).toHaveLength(1);
-  expect(captured[0]?.url).toBe("https://generativelanguage.googleapis.com/v1beta/interactions:createPerUserQuota");
-  expect(captured[0]?.headers).toEqual({
-    authorization: "Bearer omp-db-access-token",
-    "content-type": "application/json",
-    "user-agent": FX_USER_AGENT,
+  const request = captured[0];
+  expect(request?.url).toBe(
+    "https://generativelanguage.googleapis.com/v1beta/interactions:createPerUserQuota",
+  );
+  // Exactly the headers pi's interactions request carries, no model extras.
+  expect(request?.headers).toEqual({
     accept: "text/event-stream",
-    connection: "close",
+    "content-type": "application/json",
+    authorization: "Bearer omp-db-access-token",
+    "user-agent": piUserAgent(),
   });
-  expect(captured[0]?.decompress).toBe(false);
-  expect(captured[0]?.redirect).toBe("manual");
-  expect(captured[0]?.body).toEqual(expectedBody);
+  // Literal pi body, not this module's own output.
+  expect(request?.body).toEqual(expectedBody);
 });
 
-test("the stream restores fragmented thought signatures", async () => {
+test("a payload hook returning null sends the four bytes null, as pi does", async () => {
+  const bodies: string[] = [];
+  const fetchImpl = (async (_input: string | URL | Request, init?: RequestInit) => {
+    bodies.push(String(init?.body));
+    return new Response(completeSse, { status: 200, headers: { "content-type": "text/event-stream" } });
+  }) as never;
+
+  const stream = streamPiInteractions(model, conversation(), {
+    apiKey: "omp-db-access-token",
+    maxTokens: 2048,
+    onPayload: () => null,
+    fetch: fetchImpl,
+  } as never);
+  for await (const _ of stream) {
+    // drain
+  }
+  expect(bodies).toEqual(["null"]);
+});
+
+test("fragmented signatures replay as AB and the start summary is dropped, as in pi", async () => {
   const sse = [
-    'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"thought","signature":"A","summary":[{"text":"why"}]}}\n\n',
+    'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"thought","signature":"A","summary":[{"type":"text","text":"why"}]}}\n\n',
     'event: step.delta\ndata: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"B"}}\n\n',
     'event: step.stop\ndata: {"event_type":"step.stop","index":0}\n\n',
     'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":3}}}\n\n',
   ].join("");
   const fetchImpl = (async () =>
     new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) as never;
-  const stream = streamFxInteractions(
+  const stream = streamPiInteractions(
     model,
     { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
     { apiKey: "token", fetch: fetchImpl } as never,
@@ -598,8 +349,79 @@ test("the stream restores fragmented thought signatures", async () => {
   const done = events.find(event => event.type === "done");
   expect(done?.type).toBe("done");
   if (done?.type === "done") {
-    expect(done.message.content[0]).toMatchObject({ type: "thinking", thinkingSignature: "AB" });
+    // pi starts a thought empty and ignores the start's summary text.
+    expect(done.message.content[0]).toMatchObject({ type: "thinking", thinking: "", thinkingSignature: "AB" });
+    const next = buildPiInteractionsRequest(model, { messages: [done.message] }, { maxTokens: 100 });
+    expect(next.input).toEqual([{ type: "thought", signature: "AB" }]);
   }
+});
+
+test("a function call's signature does not shift the thought it precedes", async () => {
+  const sse = [
+    'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"function_call","id":"call_1","name":"read","arguments":{}}}\n\n',
+    'event: step.delta\ndata: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"X"}}\n\n',
+    'event: step.stop\ndata: {"event_type":"step.stop","index":0}\n\n',
+    'event: step.start\ndata: {"event_type":"step.start","index":1,"step":{"type":"thought","signature":"A"}}\n\n',
+    'event: step.delta\ndata: {"event_type":"step.delta","index":1,"delta":{"type":"thought_summary","content":{"type":"text","text":"why"}}}\n\n',
+    'event: step.delta\ndata: {"event_type":"step.delta","index":1,"delta":{"type":"thought_signature","signature":"B"}}\n\n',
+    'event: step.stop\ndata: {"event_type":"step.stop","index":1}\n\n',
+    'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":3}}}\n\n',
+  ].join("");
+  const fetchImpl = (async () =>
+    new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) as never;
+  const stream = streamPiInteractions(
+    model,
+    { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
+    { apiKey: "token", fetch: fetchImpl } as never,
+  );
+  const events = [];
+  for await (const event of stream) events.push(event);
+  const done = events.find(event => event.type === "done");
+  if (done?.type !== "done") throw new Error("expected a done event");
+  const thinking = done.message.content.find(block => block.type === "thinking");
+  expect(thinking).toMatchObject({ type: "thinking", thinking: "why", thinkingSignature: "AB" });
+  const next = buildPiInteractionsRequest(model, { messages: [done.message] }, { maxTokens: 100 });
+  expect(next.input.find(step => step.type === "thought" && step.signature === "AB"))
+    .toEqual({ type: "thought", signature: "AB", summary: [{ type: "text", text: "why" }] });
+});
+
+test("a signed thought after an unsigned one keeps its own signature", async () => {
+  const sse = [
+    'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"thought","summary":[{"type":"text","text":"first"}]}}\n\n',
+    'event: step.stop\ndata: {"event_type":"step.stop","index":0}\n\n',
+    'event: step.start\ndata: {"event_type":"step.start","index":1,"step":{"type":"thought","signature":"A","summary":[{"type":"text","text":"second"}]}}\n\n',
+    'event: step.delta\ndata: {"event_type":"step.delta","index":1,"delta":{"type":"thought_signature","signature":"B"}}\n\n',
+    'event: step.stop\ndata: {"event_type":"step.stop","index":1}\n\n',
+    'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":3}}}\n\n',
+  ].join("");
+  const fetchImpl = (async () =>
+    new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) as never;
+  const stream = streamPiInteractions(
+    model,
+    { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
+    { apiKey: "token", fetch: fetchImpl } as never,
+  );
+  const events = [];
+  for await (const event of stream) events.push(event);
+  const done = events.find(event => event.type === "done");
+  if (done?.type !== "done") throw new Error("expected a done event");
+  const [first, second] = done.message.content;
+  expect(first?.type).toBe("thinking");
+  if (first?.type === "thinking") expect(first.thinkingSignature).toBeUndefined();
+  expect(second).toMatchObject({ type: "thinking", thinkingSignature: "AB" });
+});
+
+test("the provider name and source identify pi and Superkit", () => {
+  expect(piGoogleOAuthProvider.name).toBe("Google AI Ultra (pi)");
+  expect(piGoogleOAuthProvider.sourceId).toBe("omp-superkit");
+});
+
+test("a grant minted by another client is refused before reuse or refresh", async () => {
+  const foreign = { access: "old-access", refresh: "old-refresh", expires: Date.now() + 3_600_000 };
+  expect(() => piGoogleOAuthProvider.getApiKey?.(foreign)).toThrow("sign-in is no longer valid");
+  await expect(refreshPiCredential(foreign)).rejects.toThrow("sign-in is no longer valid");
+  const own = { ...foreign, clientId: PI_GOOGLE_AI_ULTRA_CLIENT.clientId };
+  expect(piGoogleOAuthProvider.getApiKey?.(own)).toBe("old-access");
 });
 
 const QUOTA_SCOPE = "https://www.googleapis.com/auth/generative-language.peruserquota";
@@ -612,7 +434,7 @@ interface LoginHarnessOptions {
 }
 
 async function loginHarness(options: LoginHarnessOptions = {}) {
-  const directory = mkdtempSync(join(tmpdir(), "omp-fx-auth-"));
+  const directory = mkdtempSync(join(tmpdir(), "omp-pi-auth-"));
   const storage = await AuthStorage.create(join(directory, "agent.db"));
   const urls: URL[] = [];
   const forms: URLSearchParams[] = [];
@@ -622,8 +444,8 @@ async function loginHarness(options: LoginHarnessOptions = {}) {
     rmSync(directory, { recursive: true, force: true });
   };
   const claims = options.claims ?? (nonce => ({
-    iss: "https://accounts.google.com", aud: GOOGLE_AI_ULTRA_CLIENT.clientId,
-    sub: "fx-account", email: "person@example.com", nonce, exp: Math.floor(Date.now() / 1000) + 3600,
+    iss: "https://accounts.google.com", aud: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
+    sub: "pi-account", email: "person@example.com", nonce, exp: Math.floor(Date.now() / 1000) + 3600,
   }));
   try {
     const login = await storage.oauth.login("google-ai-ultra", {
@@ -634,7 +456,7 @@ async function loginHarness(options: LoginHarnessOptions = {}) {
         const idToken = `e30.${Buffer.from(JSON.stringify(claims(nonce))).toString("base64url")}.sig`;
         const override = options.respond?.(forms.length, nonce) ?? {};
         return Response.json({
-          token_type: "Bearer", access_token: "fx-access", refresh_token: "fx-refresh",
+          token_type: "Bearer", access_token: "pi-access", refresh_token: "pi-refresh",
           expires_in: 3600, scope: FULL_SCOPE, id_token: idToken, ...override,
         });
       }) as never,
@@ -652,34 +474,36 @@ async function loginHarness(options: LoginHarnessOptions = {}) {
   }
 }
 
-test("OMP /login runs fx's loopback PKCE flow with fx's client and stores the DPoP grant", async () => {
+test("OMP /login runs pi's loopback PKCE flow with pi's client and stores the DPoP grant", async () => {
   const run = await loginHarness({ respond: () => ({ refresh_token_expires_in: 604800 }) });
   try {
-    expect(run.login).toEqual({ type: "oauth", email: "person@example.com", accountId: "fx-account" });
+    expect(run.login).toEqual({ type: "oauth", email: "person@example.com", accountId: "pi-account" });
     expect(run.urls).toHaveLength(1);
     const authorization = run.urls[0]!;
     expect(authorization.origin).toBe("https://accounts.google.com");
     expect(authorization.searchParams.get("code_challenge_method")).toBe("S256");
     expect(authorization.searchParams.get("scope")).toBe(FULL_SCOPE);
     expect(authorization.searchParams.get("prompt")).toBeNull();
-    expect(authorization.searchParams.get("client_id")).toBe(GOOGLE_AI_ULTRA_CLIENT.clientId);
+    expect(authorization.searchParams.get("client_id")).toBe(PI_GOOGLE_AI_ULTRA_CLIENT.clientId);
     expect(authorization.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth2callback$/);
 
     const tokenForm = run.forms[0]!;
     expect(tokenForm.get("grant_type")).toBe("authorization_code");
-    expect(tokenForm.get("client_id")).toBe(GOOGLE_AI_ULTRA_CLIENT.clientId);
-    expect(tokenForm.get("client_secret")).toBe(GOOGLE_AI_ULTRA_CLIENT.clientSecret);
+    expect(tokenForm.get("client_id")).toBe(PI_GOOGLE_AI_ULTRA_CLIENT.clientId);
+    expect(tokenForm.get("client_secret")).toBe(PI_GOOGLE_AI_ULTRA_CLIENT.clientSecret);
     expect(tokenForm.get("code_verifier")).toBeTruthy();
     expect(tokenForm.get("code")).toBe("code-1");
 
     const stored = run.storage.credentials.getOAuth("google-ai-ultra");
     expect(stored).toMatchObject({
-      type: "oauth", access: "fx-access", refresh: "fx-refresh",
-      accountId: "fx-account", email: "person@example.com",
+      type: "oauth", access: "pi-access", refresh: "pi-refresh",
+      accountId: "pi-account", email: "person@example.com",
       dpopKey: { kty: "EC", crv: "P-256" }, scope: FULL_SCOPE,
+      clientId: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
     });
     expect(stored?.refreshExpires).toBeGreaterThan(Date.now());
-    expect(await run.storage.keys.get("google-ai-ultra")).toBe("fx-access");
+    // AuthStorage supplies this token to the provider as `options.apiKey`.
+    expect(await run.storage.keys.get("google-ai-ultra")).toBe("pi-access");
   } finally {
     run.close();
   }
@@ -697,15 +521,15 @@ test("a short grant caps the access token at the grant's end", async () => {
   }
 });
 
-test("fx requires token_type Bearer at code exchange", async () => {
+test("the code exchange requires token_type Bearer", async () => {
   await expect(loginHarness({ respond: () => ({ token_type: undefined }) })).rejects.toThrow("omitted token_type");
 });
 
-test("fx requires an email claim in the ID token", async () => {
+test("the ID token must carry an email claim", async () => {
   await expect(loginHarness({
     claims: nonce => ({
-      iss: "https://accounts.google.com", aud: GOOGLE_AI_ULTRA_CLIENT.clientId,
-      sub: "fx-account", nonce, exp: Math.floor(Date.now() / 1000) + 3600,
+      iss: "https://accounts.google.com", aud: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
+      sub: "pi-account", nonce, exp: Math.floor(Date.now() / 1000) + 3600,
     }),
   })).rejects.toThrow("ID token");
 });
@@ -715,7 +539,7 @@ test("a withheld Gemini scope asks, then retries with prompt=consent", async () 
     respond: attempt => ({ scope: attempt === 1 ? "openid email profile" : FULL_SCOPE }),
   });
   try {
-    expect(run.login).toMatchObject({ type: "oauth", accountId: "fx-account" });
+    expect(run.login).toMatchObject({ type: "oauth", accountId: "pi-account" });
     expect(run.prompts).toHaveLength(1);
     expect(run.urls).toHaveLength(2);
     expect(run.urls[0]?.searchParams.get("prompt")).toBeNull();
@@ -735,7 +559,7 @@ test("a scope miss with no refresh token still reaches the consent retry", async
     expect(run.prompts).toHaveLength(1);
     expect(run.urls).toHaveLength(2);
     expect(run.urls[1]?.searchParams.get("prompt")).toBe("consent");
-    expect(run.login).toMatchObject({ type: "oauth", accountId: "fx-account" });
+    expect(run.login).toMatchObject({ type: "oauth", accountId: "pi-account" });
   } finally {
     run.close();
   }
@@ -746,7 +570,7 @@ test("declining the consent retry keeps the scope failure", async () => {
     .rejects.toThrow("did not grant the Gemini permission");
 });
 
-test("fx refresh retries one nonce challenge and one clock correction", async () => {
+test("refresh retries one nonce challenge and one clock correction", async () => {
   const { privateJwk } = await generateDpopKey();
   const requests: { body: URLSearchParams; headers: Headers; redirect: RequestInit["redirect"] }[] = [];
   const serverSeconds = Math.floor(Date.now() / 1000) - 5;
@@ -763,8 +587,9 @@ test("fx refresh retries one nonce challenge and one clock correction", async ()
     return Response.json({ access_token: "refreshed-access", expires_in: 3600 }, { headers: { "DPoP-Nonce": "next-nonce" } });
   }) as typeof fetch;
   try {
-    const refreshed = await refreshFxCredential({
+    const refreshed = await refreshPiCredential({
       access: "old-access", refresh: "stored-refresh", expires: 0, dpopKey: privateJwk,
+      clientId: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
     });
     expect(refreshed).toMatchObject({ access: "refreshed-access", refresh: "stored-refresh", dpopNonce: "next-nonce" });
   } finally {
@@ -772,8 +597,9 @@ test("fx refresh retries one nonce challenge and one clock correction", async ()
   }
   expect(requests).toHaveLength(3);
   expect(requests.map(request => request.redirect)).toEqual(["error", "error", "error"]);
-  expect(requests[0]?.body.get("client_id")).toBe(GOOGLE_AI_ULTRA_CLIENT.clientId);
-  expect(requests[0]?.body.get("client_secret")).toBe(GOOGLE_AI_ULTRA_CLIENT.clientSecret);
+  expect(requests[0]?.body.get("client_id")).toBe(PI_GOOGLE_AI_ULTRA_CLIENT.clientId);
+  expect(requests[0]?.body.get("client_secret")).toBe(PI_GOOGLE_AI_ULTRA_CLIENT.clientSecret);
+  // pi's token fetch sets no User-Agent, so fetch's own default stands.
   expect(requests[0]?.headers.get("user-agent")).toBeNull();
   const nonceProof = JSON.parse(Buffer.from(requests[1]?.headers.get("dpop")?.split(".")[1] ?? "", "base64url").toString());
   expect(nonceProof.nonce).toBe("next-nonce");
@@ -782,14 +608,15 @@ test("fx refresh retries one nonce challenge and one clock correction", async ()
   expect(Math.abs(clockProof.iat - serverSeconds)).toBeLessThanOrEqual(2);
 });
 
-test("fx refresh accepts a response without token_type or expires_in and defaults the TTL", async () => {
+test("refresh accepts a response without token_type or expires_in and defaults the TTL", async () => {
   const { privateJwk } = await generateDpopKey();
   const original = globalThis.fetch;
   globalThis.fetch = (async (_input: string | URL | Request, _init?: RequestInit) =>
     Response.json({ access_token: "refreshed-access" })) as typeof fetch;
   try {
-    const refreshed = await refreshFxCredential({
+    const refreshed = await refreshPiCredential({
       access: "old-access", refresh: "stored-refresh", expires: 0, dpopKey: privateJwk,
+      clientId: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
     });
     expect(refreshed.access).toBe("refreshed-access");
     expect(refreshed.refresh).toBe("stored-refresh");
@@ -810,8 +637,9 @@ test("a stale recorded grant end does not block a refresh the server accepts", a
     return Response.json({ access_token: "refreshed-access", expires_in: 3600 });
   }) as typeof fetch;
   try {
-    const refreshed = await refreshFxCredential({
+    const refreshed = await refreshPiCredential({
       access: "old-access", refresh: "stored-refresh", expires: 0, dpopKey: privateJwk,
+      clientId: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
       refreshExpires: Date.now() - 1,
     });
     expect(refreshed.access).toBe("refreshed-access");
@@ -821,14 +649,15 @@ test("a stale recorded grant end does not block a refresh the server accepts", a
   }
 });
 
-test("fx clears the grant only for a 400 invalid_grant or unauthorized_client", async () => {
+test("a refresh clears the grant only for a 400 invalid_grant or unauthorized_client", async () => {
   const { privateJwk } = await generateDpopKey();
   const original = globalThis.fetch;
   const respond = (status: number, error: string) =>
     (async (_input: string | URL | Request, _init?: RequestInit) =>
       Response.json({ error }, { status })) as typeof fetch;
-  const attempt = async () => (await refreshFxCredential({
+  const attempt = async () => (await refreshPiCredential({
     access: "old-access", refresh: "stored-refresh", expires: 0, dpopKey: privateJwk,
+    clientId: PI_GOOGLE_AI_ULTRA_CLIENT.clientId,
   }).then(() => undefined, cause => cause)) as { code?: string; definitive?: boolean };
   try {
     globalThis.fetch = respond(400, "invalid_grant");
@@ -840,4 +669,15 @@ test("fx clears the grant only for a 400 invalid_grant or unauthorized_client", 
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("Effort values reach the wire in pi's lowercase form", () => {
+  const options = { thinkingLevel: "XHIGH", maxTokens: 65_536 } as unknown as Parameters<typeof buildPiInteractionsRequest>[2];
+  const body = buildPiInteractionsRequest(model, conversation(), options);
+  expect(body.generation_config).toEqual({
+    thinking_level: "xhigh",
+    thinking_summaries: "auto",
+    max_output_tokens: 65_536,
+  });
+  expect(String(Effort.High)).toBe("high");
 });
