@@ -1,6 +1,6 @@
 # Perf issue
 
-Diagnose a reported slowdown or regression by tracing the real workload. Fix it only when a fix is requested. Use the [benchmark checklist](../../benchmark-checklist/SKILL.md) for measurement alone, [recorded trace forensics](../../debugging/references/trace-forensics.md) for an artifact-only diagnosis, or [Hillclimb](hillclimb.md) for sustained improvement against one metric.
+Diagnose a reported slowdown or regression by tracing the real workload. Fix it only when a fix is requested. Use the [benchmark checklist](../../debugging/references/methodology/benchmark-checklist.md) for measurement alone, [recorded trace forensics](../../debugging/references/trace-forensics.md) for an artifact-only diagnosis, or [Hillclimb](hillclimb.md) for sustained improvement against one metric.
 
 ## Capture and explain the baseline
 

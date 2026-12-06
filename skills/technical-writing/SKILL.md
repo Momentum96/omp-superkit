@@ -35,6 +35,6 @@ Put "only" and "not" next to what they modify. Break up noun stacks and give eac
 
 ## Deliver the writing
 
-Apply [remove AI writing filler](../remove-ai-writing-filler/SKILL.md) without changing facts, code, quoted language, or required format. Use real paths and the project's code indentation and terminology. Verify counts, file trees, and examples against the revision they describe. Give the command that regenerates any derived count or tree you cite.
+Apply [Unslop](../unslop/SKILL.md) without changing facts, code, quoted language, or required format. Use real paths and the project's code indentation and terminology. Verify counts, file trees, and examples against the revision they describe. Give the command that regenerates any derived count or tree you cite.
 
 For a PR description or commit message, use the sentence and clarity rules without forcing a Diátaxis mode. Write a PR as a briefing a reviewer can read in under a minute. Link to logs, commit lists, and metrics rather than pasting them. Product UI copy follows the product's copy rules. Return the draft or scoped edit requested, not a generic style critique unless the user asked for review.

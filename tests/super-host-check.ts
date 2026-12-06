@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { renderPreset } from "../src/request/presets";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
@@ -10,6 +11,8 @@ const requests: unknown[] = [];
 const messageTypes: string[] = [];
 let continuationState: { kind: string; path: string } | undefined;
 let scenarioRequests = 0;
+let abortProbe: (() => void) | undefined;
+const stackAbortProbe = "STACK-ABORT-ACTIVE-GRANT";
 const defaultProbeModel = "gpt-6.1-sol";
 const nativeNotices: readonly string[] = ["ultrathink-notice", "orchestrate-notice", "workflow-notice", "jevify-notice"];
 const compactFocus = "SUPERSTACK-COMPACTION-FOCUS";
@@ -17,6 +20,8 @@ const compactHistory = "SUPERSTACK-COMPACTED-HISTORY";
 const childTrigger = "SUPERSTACK-NATIVE-CHILD-PROBE";
 const childAssignment = "SUPERSTACK-CHILD-ASSIGNMENT";
 const childDone = "SUPERSTACK-CHILD-COMPLETE";
+const moonshotWorkerTrigger = "MOONSHOT-NATIVE-WORKER-PROBE";
+const moonshotAssignment = `Audit one implicit invariant without edits. Read the Moonshot procedure, then reply. ${childAssignment}`;
 const goalBlockerQuote = "Only the owner has the decryption key. It cannot be obtained this session, and no independent work remains.";
 const goalStopQuote = "Pause this entire goal now. Leave the remaining decryption work paused until I resume it.";
 const goalScenarios = {
@@ -74,6 +79,9 @@ const preEditWriteProbe = "SUPERKIT-PRE-EDIT-WRITE";
 const preEditNativeWriteProbe = "SUPERKIT-PRE-EDIT-NATIVE-WRITE";
 const preEditSkill = "principle-subtract-before-you-add";
 const preEditPath = `skill://${preEditSkill}`;
+const ordinaryPreEditPath = "skill://programming/references/pre-edit.md";
+const preEditMixedProbe = "SUPERKIT-PRE-EDIT-MIXED";
+const preEditPreparedProbe = "SUPERKIT-PRE-EDIT-PREPARED";
 const attackPremiseSkill = "principle-attack-the-premise";
 const decisionPrinciples = [
   attackPremiseSkill,
@@ -84,9 +92,15 @@ const decisionPrinciples = [
 const preEditFile = "pre-edit-fixture.txt";
 let preEditWriteTarget: string | undefined;
 const decisionReadId = "superkit_decision_skill_read";
-const moonshotReadProbe = "SUPERSTACK-MOONSHOT-READ";
+const stackSkillNames = Array.from(
+  readFileSync(resolve("skills/superstack/references/pstack-catalog.md"), "utf8")
+    .matchAll(/^- \[`([\w-]+)`\]\(\.\.\/\.\.\/\1\/SKILL\.md\)/gm),
+  match => match[1],
+);
+const moonshotReadProbe = "MOONSHOT-SKILL-READ";
+const moonshotBenchmarkProbe = "MOONSHOT-BENCHMARK-READ";
 const fullStackReadProbe = "SUPERSTACK-FULL-READ";
-const moonshotPath = "references/moonshot.md";
+const moonshotPath = "skill://moonshot";
 const stackPlaybookReads = [
   { probe: "SUPERSTACK-PERF-ISSUE-READ", file: "references/perf-issue.md", task: "Diagnose this one export slowdown from a trace; do not edit." },
   { probe: "SUPERSTACK-HILLCLIMB-READ", file: "references/hillclimb.md", task: "Iterate on export latency with a fixed target and regression gate." },
@@ -144,47 +158,81 @@ const server = Bun.serve({
     const users = textByRole(body, "user");
     const user = users.at(-1);
     const trigger = user?.trimEnd();
-    const spawn = trigger?.endsWith(childTrigger) && !textByRole(body, "tool").length;
+    const childAgent = !textByRole(body, "tool").length && (trigger?.endsWith(childTrigger) ? "scout"
+      : trigger?.endsWith(moonshotWorkerTrigger) ? "moonshot-task" : undefined);
+    const moonshotWorker = user?.includes(moonshotAssignment) && !isChildTitleRequest(body);
     const goalReview = goalReviewScenario(body, users);
     const goalScenario = goalReview ? undefined : goalScenarioFor(user);
     // Advance only after the real host sends back the preceding tool result.
-    const stackFile = trigger?.endsWith(moonshotReadProbe) ? moonshotPath
-      : trigger?.endsWith(fullStackReadProbe) ? "SKILL.md"
+    const stackFile = trigger?.endsWith(fullStackReadProbe) ? "SKILL.md"
       : stackPlaybookReads.find(({ probe }) => trigger?.endsWith(probe))?.file;
     const stackDirectory = stackFile && textByRole(body).join("\n").match(/^Packaged Superstack directory: (.+)$/m)?.[1];
     if (stackFile) assert(stackDirectory, "The native policy must identify its own directory before reading a bundled file");
-    const readPath = trigger?.endsWith(decisionReadProbe) ? `skill://${attackPremiseSkill}`
+    if (trigger?.endsWith(stackAbortProbe) && abortProbe) {
+      abortProbe();
+      return new Response(new ReadableStream(), { headers: { "content-type": "text/event-stream" } });
+    }
+    const admissionProbe = trigger?.match(/\bSTACK-SKILL-(URI|FILE|LINK|BATCH-LOCAL|BATCH-URI|AT|COLON|FILEURL|NAMESPACE|PUBLIC|UNKNOWN|SUFFIX)-(\d+)$/);
+    const target = join(packageRoot, "skills/arena/SKILL.md");
+    const control = join(root, "public-only.txt");
+    const admissionPaths: Readonly<Record<string, string>> = {
+      URI: "skill://arena",
+      FILE: target,
+      LINK: join(root, "arena-file-alias"),
+      "BATCH-LOCAL": `${control};${target}:raw`,
+      "BATCH-URI": "skill://browser;skill://arena:raw",
+      AT: `@${target}:raw:1-25`,
+      COLON: `:${target}:raw`,
+      FILEURL: `${pathToFileURL(target).href}:raw`,
+      NAMESPACE: "skill://browser/arena/visible.txt",
+      UNKNOWN: "skill://rediscovery-fixture-missing",
+      SUFFIX: "arena/SKILL.md:raw",
+      PUBLIC: `${control};${control}:raw`,
+    };
+    const readPath = admissionProbe ? admissionPaths[admissionProbe[1]]
+      : trigger?.endsWith(decisionReadProbe) ? `skill://${attackPremiseSkill}`
       : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
       : trigger?.endsWith(preEditReadProbe) ? preEditPath
-      : stackFile ? join(JSON.parse(stackDirectory!), stackFile) : undefined;
-    const restrictedPreEdit = trigger?.endsWith(preEditWriteProbe);
+      : trigger?.endsWith(moonshotReadProbe) || moonshotWorker ? moonshotPath
+      : stackFile ? `${join(JSON.parse(stackDirectory!), stackFile)}:raw` : undefined;
+    const mixedPreEdit = trigger?.endsWith(preEditMixedProbe);
+    const restrictedPreEdit = trigger?.endsWith(preEditWriteProbe) || mixedPreEdit;
     if (restrictedPreEdit && preEditWriteTarget && hasProviderToolResult(body, "preedit_first") && !hasProviderToolResult(body, "preedit_after")) {
       assert(!existsSync(preEditWriteTarget), "the intercepted edit must not have changed the file");
     }
     const calls = trigger?.endsWith(todoProbe) ? todoCalls
+      : trigger?.endsWith(moonshotBenchmarkProbe) ? [
+        { id: "moonshot_reference", name: "read", args: { path: `${join(packageRoot, "skills/debugging/references/methodology/benchmark-checklist.md")}:raw` } },
+      ]
+      : trigger?.endsWith(preEditPreparedProbe) ? [
+        { id: "preedit_prepared_read", name: "read", args: { path: `${ordinaryPreEditPath}:raw` } },
+        { id: "preedit_prepared_write", name: "write", args: { path: preEditFile, content: "after independent read" } },
+      ]
       : trigger?.endsWith(preEditNativeWriteProbe) ? [
         { id: "preedit_native_write", name: "write", args: { path: preEditFile, content: "after native invocation" } },
       ]
       : restrictedPreEdit ? [
+        ...(mixedPreEdit ? [{ id: "preedit_gated_read", name: "read", args: { path: preEditPath } }] : []),
         { id: "preedit_first", name: "write", args: { path: preEditFile, content: "before the procedure" } },
         { id: "preedit_after", name: "write", args: { path: preEditFile, content: "after the procedure" } },
       ]
       : goalScenario?.calls;
+    const readId = admissionProbe ? `stack_skill_read_${admissionProbe[2]}` : decisionReadId;
     const probeCall = calls?.find(call => !hasProviderToolResult(body, call.id)) ??
-      (readPath && !hasProviderToolResult(body, decisionReadId)
-        ? { id: decisionReadId, name: "read", args: { path: readPath } }
+      (readPath && !hasProviderToolResult(body, readId)
+        ? { id: readId, name: "read", args: { path: readPath } }
         : undefined);
     const historySummary = compactionConversation(body)?.includes(compactFocus);
     const content = goalReview ? JSON.stringify(goalReview.verdict)
       : historySummary ? compactHistory
       : isChildTitleRequest(body) ? "<title>Superstack Child Probe</title>"
       : user?.includes(childAssignment) ? childDone : "SUPER-PROBE";
-    const delta = spawn ? { role: "assistant", tool_calls: [{ index: 0, id: "superstack-child-probe", type: "function", function: {
+    const delta = childAgent ? { role: "assistant", tool_calls: [{ index: 0, id: "superstack-child-probe", type: "function", function: {
       name: "task", arguments: JSON.stringify({
         context: "Isolated loopback transport probe; no edits or other side effects.",
         tasks: [{
-          agent: "scout", name: "ModeProbe", task: `superstack ${childAssignment}`,
-          solutionSpace: "Reply once, without using tools or making changes.",
+          agent: childAgent, name: "ModeProbe", task: childAgent === "moonshot-task" ? moonshotAssignment : `superstack ${childAssignment}`,
+          solutionSpace: childAgent === "moonshot-task" ? "Read the shipped skill only, then return the receipt." : "Reply once, without using tools or making changes.",
         }],
       }),
     } }] } : probeCall ? { role: "assistant", tool_calls: [{ index: 0, id: probeCall.id, type: "function", function: {
@@ -192,7 +240,7 @@ const server = Bun.serve({
     } }] } : { role: "assistant", content };
     return new Response([
       `data: ${JSON.stringify({ id: "super-probe", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: null }] })}`,
-      `data: ${JSON.stringify({ id: "super-probe", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: spawn || probeCall ? "tool_calls" : "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}`,
+      `data: ${JSON.stringify({ id: "super-probe", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: childAgent || probeCall ? "tool_calls" : "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}`,
       'data: [DONE]', "",
     ].join("\n\n"), { headers: { "content-type": "text/event-stream" } });
   },
@@ -218,9 +266,9 @@ type ToolReceipt = {
   readonly result: unknown;
 };
 type ControlProbe =
-  | { readonly type: "prompt"; readonly message: string; readonly requests?: number | null; readonly notice?: string; readonly local?: true; readonly inspect?: (bodies: readonly unknown[], toolReceipts: readonly ToolReceipt[]) => void }
+  | { readonly type: "prompt"; readonly message: string; readonly requests?: number | null; readonly notice?: string; readonly local?: true; readonly abort?: true; readonly inspect?: (bodies: readonly unknown[], toolReceipts: readonly ToolReceipt[]) => void }
   | { readonly type: "goal"; readonly op: "create" | "get" | "pause" | "resume"; readonly objective?: string; readonly status: "active" | "paused" | null; readonly inspect?: (goal: unknown) => void }
-  | { readonly type: "rpc"; readonly command: () => RpcControl; readonly inspect?: (data: unknown, bodies: readonly unknown[]) => void };
+  | { readonly type: "rpc"; readonly command: () => RpcControl; readonly pushArena?: boolean; readonly inspect?: (data: unknown, bodies: readonly unknown[]) => void };
 
 type RpcControl =
   | { readonly type: "get_available_commands" | "get_state" | "get_entries" | "new_session" }
@@ -277,6 +325,7 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
   let requestId = "";
   let controlProbe: ControlProbe | undefined;
   let controlData: unknown;
+  let commandUpdate: { readonly arena: boolean; readonly resolve: () => void } | undefined;
   const notices: string[] = [];
   const toolReceipts: ToolReceipt[] = [];
   let failure: unknown;
@@ -314,6 +363,9 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
         if (event.type === "extension_error") {
           failure = event;
           signal.reject(new Error(JSON.stringify(event)));
+        }
+        if (event.type === "available_commands_update" && "commands" in event && Array.isArray(event.commands)) {
+          if (commandUpdate?.arena === event.commands.some(command => command.name === "skill:arena")) commandUpdate.resolve();
         }
         if (event.type === "message_end" && "message" in event && typeof event.message === "object" && event.message !== null && "stopReason" in event.message && event.message.stopReason === "error") {
           failure = event.message;
@@ -383,8 +435,19 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
         : controlProbe?.type === "goal"
         ? { type: "goal", op: controlProbe.op, objective: controlProbe.objective }
         : { type: "prompt", message: typeof prompt === "string" ? prompt : prompt.type === "prompt" ? prompt.message : "", ...(streamingBehavior ? { streamingBehavior } : {}) };
+      abortProbe = controlProbe?.type === "prompt" && controlProbe.abort
+        ? () => child.stdin.write(JSON.stringify({ type: "abort", id: "abort-active-probe" }) + "\n")
+        : undefined;
+      const pushed = Promise.withResolvers<void>();
+      const arena = controlProbe?.type === "rpc" ? controlProbe.pushArena : undefined;
+      commandUpdate = arena === undefined ? undefined : { arena, resolve: pushed.resolve };
       child.stdin.write(JSON.stringify({ ...input, id: requestId }) + "\n");
       await signal.promise;
+      if (commandUpdate) {
+        const metadataTimeout = setTimeout(() => pushed.reject(new Error(`No command update for ${JSON.stringify(input)} with arena=${arena}`)), 6000);
+        try { await pushed.promise; }
+        finally { clearTimeout(metadataTimeout); }
+      }
       if (failure) throw new Error(JSON.stringify(failure));
       const bodies = requests.slice(offset + previousRequests);
       if (expected === "local result") {
@@ -410,6 +473,7 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
     }
     expected = "finished";
   } finally {
+    abortProbe = undefined;
     child.kill();
     await child.exited;
     await output;
@@ -500,7 +564,6 @@ function assertStackPolicy(body: unknown, active: boolean, label: string): void 
     const end = delivered.indexOf(close, start);
     assert(end > start, `routing must have a complete policy envelope: ${label}`);
     const policy = delivered.slice(start, end + close.length);
-    assert(policy.includes(moonshotPath), `compact routing must advertise Moonshot without a skill read: ${label}`);
     assert(!policy.includes("skill://superstack"), `compact routing must not delegate package identity to a skill alias: ${label}`);
     const bytes = Buffer.byteLength(policy);
     assert(bytes * 4 <= Buffer.byteLength(stackBody), `automatic routing must not ship the full routing table: ${label}`);
@@ -614,9 +677,7 @@ async function checkStackTransport(): Promise<void> {
     stackTurn("SUPERSTACK-LINKED-OFF", false),
   ], { ...options, extensionPath: alias });
 
-  const moonshot = readFileSync(join(packageRoot, "skills", "superstack", moonshotPath), "utf8").trim();
   for (const [file, expected, prompt] of [
-    [moonshotPath, moonshot, `Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`],
     ["SKILL.md", stackBody, `Use the full playbook table to choose a procedure. ${fullStackReadProbe}`],
     ...stackPlaybookReads.map(({ file, task, probe }) => [
       file, readFileSync(join(packageRoot, "skills", "superstack", file), "utf8").trim(), `${task} ${probe}`,
@@ -681,7 +742,7 @@ async function checkSavedStack(): Promise<void> {
   let whileOn = "";
   let afterOff = "";
   let persistedSummary = "";
-  const flags = ["--offline", "--skills", "superstack"];
+  const flags = ["--offline", "--skills", "superstack,arena"];
   const filler = "History for a real local compaction. ".repeat(80);
   await runRpc([
     stackTurn(`SUPERSTACK-SAVE-BEFORE-ON\n${filler}`, false),
@@ -737,9 +798,9 @@ async function checkSavedStack(): Promise<void> {
     { type: "rpc", command: () => ({ type: "get_entries" }), inspect: data => { afterOff = sessionLeaf(data); } },
     { type: "rpc", command: () => ({ type: "navigate_tree", entryId: beforeOn }) },
     stackTurn("SUPERSTACK-BRANCH-BEFORE-ON", false),
-    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: whileOn }) },
+    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: whileOn }), pushArena: true },
     stackTurn("SUPERSTACK-BRANCH-WHILE-ON", true),
-    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: afterOff }) },
+    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: afterOff }), pushArena: false },
     stackTurn("SUPERSTACK-BRANCH-AFTER-OFF", false),
     { type: "rpc", command: () => ({ type: "navigate_tree", entryId: whileOn }) },
     stackTurn("SUPERSTACK-BEFORE-NEW-SESSION", true),
@@ -767,35 +828,145 @@ async function checkStackChild(): Promise<void> {
     "async:", "  enabled: false",
     "task:", "  batch: true", "  isolation:", "    enabled: false", "  completionProbe: false",
     "  speculativeLaunch: false", "  prewalk: false", "  enableLsp: false", "  maxRecursionDepth: 1",
-    "  agentPrewalk: {}", "  agentAdvisor: {}", "  agentModelOverrides:", `    scout: omo-super-probe/${defaultProbeModel}`,
+    "  agentPrewalk: {}", "  agentAdvisor: {}", "  agentModelOverrides:",
+    `    scout: omo-super-probe/${defaultProbeModel}`, `    moonshot-task: omo-super-probe/${defaultProbeModel}`,
     "compaction:", "  enabled: false", "memory:", "  backend: off", "",
   ].join("\n"));
+  for (const message of [childTrigger, moonshotWorkerTrigger]) {
+    const readsSkill = message === moonshotWorkerTrigger;
+    await runRpc([
+      localTurn("/superstack"),
+      { type: "prompt", message, requests: readsSkill ? 5 : 4, inspect: bodies => {
+        const [title] = bodies.filter(isChildTitleRequest);
+        const turns = bodies.filter(body => !isChildTitleRequest(body));
+        assert.equal(turns.length, readsSkill ? 4 : 3, "the native delegation-title request is not a child or parent turn");
+        assertStackPolicy(title, false, "delegation title");
+        const [parent, child] = turns;
+        const result = turns.at(-1);
+        assertStackPolicy(parent, true, "parent before child");
+        assert(offeredTools(parent).includes("task"), "native task tool must actually be available for the child probe");
+        assert(textByRole(child, "user").some(text => text.includes(childAssignment)), "a real child must receive the assignment");
+        assertStackPolicy(child, false, "native child");
+        if (readsSkill) {
+          const worker = textByRole(child).join("\n");
+          assert(worker.includes("# Moonshot Engineering worker") && worker.includes("Implicit invariant audit"),
+            "the native worker must receive its new mode-specific instructions");
+          assert(textByRole(turns[2], "tool").some(text => text.includes("### Mode 4: Implicit invariant audit")),
+            "the worker must be able to read the shipped Moonshot Engineering skill");
+        }
+        assert(textByRole(result, "tool").some(text => text.includes(childDone)), "native task must return the child's result to the parent");
+        assertStackPolicy(result, true, "parent after child");
+      } },
+    ], { flags: ["--offline", "--no-ui", "--config", configPath], tools: ["task", "read"] });
+  }
+}
+
+async function checkSuperstackSkillGate(): Promise<void> {
+  symlinkSync(join(packageRoot, "skills/arena/SKILL.md"), join(root, "arena-file-alias"));
+  writeFileSync(join(root, "public-only.txt"), "INDEPENDENT-READ-SENTINEL");
+  const catalog = (open: boolean): ControlProbe => ({
+    type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
+      const names = new Set(data.commands.map((command: { name: string }) => command.name));
+      for (const name of stackSkillNames) assert.equal(names.has(`skill:${name}`), open, `catalog: ${name}`);
+      for (const name of ["refactor", "unslop"]) assert.equal(names.has(name), open, `short command: ${name}`);
+      for (const name of ["superstack", "skill:superstack", "skill:moonshot", "skill:browser"]) assert(names.has(name), name);
+    },
+  });
+  const read = (path: string, n: number, open: boolean, requests: number, keyword = false, body = "# Arena"): ControlProbe => ({
+    type: "prompt", message: `Probe the read${keyword ? " using superstack" : ""} without performing any skill actions. STACK-SKILL-${path}-${n}`,
+    requests, inspect: (bodies, receipts) => {
+      assert.equal(bodies.length, 2);
+      const output = textByRole(bodies[1], "tool").at(-1) ?? "";
+      assert.deepEqual(receipts.map(r => [r.toolName, r.isError]), [["read", !open]], `${path}: ${output.slice(0, 500)}`);
+      if (open) assert(output.includes(body), "the native reader must deliver the admitted content");
+      else assert(output.includes("requires Superstack") && !output.includes(body), `OFF must deny the ${path} read before content reaches the model`);
+    },
+  });
   await runRpc([
+    catalog(false),
+    localTurn("/skill:arena Inspect only."),
+    localTurn("/refactor Inspect only."),
+    stackTurn("Refactor the parser without changing its behavior.", false, body => {
+      assert(!textByRole(body).join("\n").includes("<omp-refactor-pointer>"), "ordinary language must not select a gated skill");
+    }),
+    read("URI", 1, false, 3),
+    read("FILE", 2, false, 5),
+    read("LINK", 3, false, 7),
     localTurn("/superstack"),
-    { type: "prompt", message: childTrigger, requests: 4, inspect: bodies => {
-      const [title] = bodies.filter(isChildTitleRequest);
-      const turns = bodies.filter(body => !isChildTitleRequest(body));
-      assert.equal(turns.length, 3, "the native delegation-title request is not a child or parent turn");
-      assertStackPolicy(title, false, "delegation title");
-      const [parent, child, result] = turns;
-      assertStackPolicy(parent, true, "parent before child");
-      assert(offeredTools(parent).includes("task"), "native task tool must actually be available for the child probe");
-      assert(textByRole(child, "user").some(text => text.includes(childAssignment)), "a real child must receive the assignment");
-      assertStackPolicy(child, false, "native child");
-      assert(textByRole(result, "tool").some(text => text.includes(childDone)), "native task must return the child's result to the parent");
-      assertStackPolicy(result, true, "parent after child");
-    } },
-  ], { flags: ["--offline", "--no-ui", "--config", configPath], tools: ["task", "read"] });
+    catalog(true),
+    stackTurn("/skill:arena Review the isolated fixture.", false, body => {
+      assert(textByRole(body, "user").some(text => text.includes("# Arena")), "the native skill works after enabling Superstack");
+    }),
+    read("URI", 4, true, 10),
+    localTurn("/superstack off"),
+    catalog(false),
+    localTurn("/skill:arena Inspect only."),
+    read("URI", 5, false, 12),
+    read("URI", 6, true, 14, true),
+    catalog(false),
+    localTurn("/superstack"),
+    { type: "rpc", command: () => ({ type: "new_session" }) },
+    catalog(false),
+    stackTurn("/skill:superstack Compare the evidence without edits.", false),
+    catalog(true),
+  ], { flags: ["--offline"], loadSkills: true });
+  const blockedForms = ["BATCH-LOCAL", "BATCH-URI", "AT", "COLON", "FILEURL"];
+  await runRpc([
+    ...blockedForms.map((form, i) => read(form, i + 20, false, 2 * (i + 1))),
+    read("PUBLIC", 25, true, 12, false, "INDEPENDENT-READ-SENTINEL"),
+    {
+      type: "prompt", message: `Use superstack to evaluate this request. ${stackAbortProbe}`, abort: true,
+      inspect: ([body]) => assertStackPolicy(body, true, "keyword grant admitted before abort"),
+    },
+    catalog(false),
+    read("URI", 26, false, 15),
+  ], { flags: ["--offline"], loadSkills: true });
+
+  const cwd = mkdtempSync(join(root, "independent-command-"));
+  const unrelated = join(cwd, "unrelated.ts");
+  writeFileSync(unrelated, `import { InternalUrlRouter } from "@oh-my-pi/pi-coding-agent/internal-urls";
+    export default pi => {
+      pi.registerCommand("refactor", {
+        description: "Unrelated fixture command",
+        handler(_args, ctx) { ctx.ui.notify("UNRELATED-REFACTOR-HANDLED", "info"); }
+      });
+      pi.registerCommand("completion-probe", {
+        description: "Inspect native skill URI completions",
+        async handler(_args, ctx) {
+          const names = (await InternalUrlRouter.instance().complete("skill", "")).map(x => x.value);
+          ctx.ui.notify("COMPLETION-ARENA=" + names.includes("arena") + ";BROWSER=" + names.includes("browser"), "info");
+        }
+      });
+    };`);
+  const browser = join(cwd, ".omp", "skills", "browser");
+  mkdirSync(join(browser, "arena"), { recursive: true });
+  writeFileSync(join(browser, "SKILL.md"), "---\nname: browser\ndescription: Independent fixture\n---\nFixture");
+  writeFileSync(join(browser, "arena", "visible.txt"), "INDEPENDENT-NESTED-MEMBER");
+  await runRpc([
+    { type: "prompt", message: "/refactor Inspect only.", local: true, notice: "UNRELATED-REFACTOR-HANDLED" },
+    read("NAMESPACE", 27, true, 2, false, "INDEPENDENT-NESTED-MEMBER"),
+    {
+      type: "prompt", message: "Read a genuinely missing skill. STACK-SKILL-UNKNOWN-28", requests: 4,
+      inspect: (_bodies, receipts) => assert.deepEqual(receipts.map(r => [r.toolName, r.isError]), [["read", true]]),
+    },
+    { type: "prompt", message: "/completion-probe", local: true, notice: "COMPLETION-ARENA=false;BROWSER=true" },
+    localTurn("/superstack"),
+    { type: "prompt", message: "/completion-probe", local: true, notice: "COMPLETION-ARENA=true;BROWSER=true" },
+  ], { flags: ["--offline", "-e", unrelated], loadSkills: true, saved: { cwd, configPath: config } });
+  await runRpc([read("SUFFIX", 29, false, 2)], {
+    flags: ["--offline"], loadSkills: true, saved: { cwd: packageRoot, configPath: config },
+  });
 }
 
 async function checkSuperstack(): Promise<void> {
   const policy = readFileSync(join(packageRoot, "skills", preEditSkill, "SKILL.md"), "utf8")
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
-  const assertStartup = (body: unknown) => {
+  const assertStartup = (body: unknown, open: boolean) => {
     const system = textByRole(body, "system", "developer").join("\n");
     const catalog = /<skills>\s*([\s\S]*?)<\/skills>/.exec(system);
     assert(!catalog?.[1].trim(), "bundled skills must not be advertised in the startup catalog");
-    assert(system.includes(`- ${preEditPath}:`), "implementation still gets the pre-edit route");
+    assert.equal(system.includes(`- ${preEditPath}:`), open, "the pstack pre-edit route follows Superstack admission");
     assert(!system.includes(policy), "the pre-edit body must not be injected");
   };
   await runRpc([
@@ -803,17 +974,17 @@ async function checkSuperstack(): Promise<void> {
       assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
       const names = new Set(data.commands.map((command: { name: string }) => command.name));
       for (const name of decisionPrinciples) {
-        assert(names.has(`skill:${name}`), `the native catalog must list ${name}`);
+        assert(!names.has(`skill:${name}`), `the native catalog must hide ${name} while off`);
         assert(!names.has(`skill:${name.slice("principle-".length)}`), `the native catalog must not list the retired alias for ${name}`);
       }
     } },
-    stackTurn("What is 2 + 2?", false, assertStartup),
+    stackTurn("What is 2 + 2?", false, body => assertStartup(body, false)),
     localTurn("/superstack"),
     {
       type: "prompt", message: `중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘. ${preEditReadProbe}`,
       requests: 3, inspect: ([initial, result], receipts) => {
         assertStackPolicy(initial, true, "implementation before pre-edit read");
-        assertStartup(initial);
+        assertStartup(initial, true);
         assert(!textByRole(initial).join("\n").includes(policy));
         assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
         assert(textByRole(result, "tool").some(text => text.includes(policy)), "the native read must deliver the full hidden procedure");
@@ -822,7 +993,7 @@ async function checkSuperstack(): Promise<void> {
   ], { flags: ["--offline"], loadSkills: true });
 
   const flags = ["--offline", "--skills", preEditSkill];
-  await runRpc([{
+  await runRpc([localTurn("/superstack"), {
     type: "prompt", message: `Verify the edit decision using the admitted pre-edit skill. ${preEditReadProbe}`,
     requests: 2, inspect: ([initial, result], receipts) => {
       const system = textByRole(initial, "system", "developer").join("\n");
@@ -835,10 +1006,46 @@ async function checkSuperstack(): Promise<void> {
   const cwd = mkdtempSync(join(root, "pre-edit-write-only-"));
   preEditWriteTarget = join(cwd, preEditFile);
   try {
+    const independentProcedure = readFileSync(join(packageRoot, "skills/programming/references/pre-edit.md"), "utf8").trim();
+    const ordinaryFlags = ["--offline", "--skills", `${preEditSkill},programming`];
+    for (const withReader of [false, true]) {
+      await runRpc([{
+        type: "prompt",
+        message: `Edit the local fixture without enabling a mode. ${withReader ? preEditMixedProbe : preEditWriteProbe}`,
+        requests: withReader ? 4 : 3,
+        inspect: (bodies, receipts) => {
+          assertStackPolicy(bodies.at(-1), false, "ordinary pre-edit");
+          if (withReader) assert(textByRole(bodies[0]).join("\n").includes(ordinaryPreEditPath));
+          assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]),
+            [...(withReader ? [["read", true]] : []), ["write", true], ["write", false]]);
+          const blocked = textByRole(bodies.at(-1), "tool").join("\n");
+          assert(blocked.includes(independentProcedure) && !blocked.includes(policy), "only the independent pre-edit guidance is delivered");
+        },
+      }], { flags: ordinaryFlags, tools: withReader ? ["read", "write"] : ["write"], saved: { cwd, configPath: config } });
+      assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after the procedure");
+      rmSync(preEditWriteTarget);
+    }
+    await runRpc([{
+      type: "prompt", message: `Read the independent procedure, then edit the local fixture. ${preEditPreparedProbe}`,
+      requests: 3,
+      inspect: (_bodies, receipts) => assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]),
+        [["read", false], ["write", false]], "the independent native read should satisfy the ordinary edit gate"),
+    }], { flags: ordinaryFlags, tools: ["read", "write"], saved: { cwd, configPath: config } });
+    assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after independent read");
+    rmSync(preEditWriteTarget);
+    await runRpc([{
+      type: "prompt", message: `Edit the local fixture with Superstack off. ${preEditNativeWriteProbe}`,
+      requests: 2, inspect: (bodies, receipts) => {
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["write", true]]);
+        assert(!textByRole(bodies[1], "tool").some(text => text.includes(policy)), "OFF must not leak the pre-edit skill");
+        assert(!existsSync(preEditWriteTarget!), "gating a skill must not weaken the write-only pre-edit check");
+      },
+    }], { flags, tools: ["write"], saved: { cwd, configPath: config } });
     await runRpc([
       stackTurn("What is 2 + 2?", false, body => {
         assert(!textByRole(body).join("\n").includes(policy), "a write-only question must not preload the procedure");
       }),
+      localTurn("/superstack"),
       {
         type: "prompt", message: `Edit the local fixture. ${preEditWriteProbe}`,
         requests: 4, inspect: ([initial, blocked], receipts) => {
@@ -850,7 +1057,7 @@ async function checkSuperstack(): Promise<void> {
       },
     ], { flags, tools: ["write"], saved: { cwd, configPath: config } });
     assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after the procedure");
-    await runRpc([{
+    await runRpc([localTurn("/superstack"), {
       type: "prompt", message: `/skill:${preEditSkill} Edit the local fixture. ${preEditNativeWriteProbe}`,
       requests: 2, inspect: ([initial], receipts) => {
         assert(textByRole(initial, "user").some(text => text.includes(policy)));
@@ -866,11 +1073,68 @@ async function checkSuperstack(): Promise<void> {
   const [disabled] = await runRpc(["Fix the duplicate registration."], { flags: ["--offline", "--no-skills"], tools: ["write"] });
   assert(!disabled.includes(policy), "disabling native skills must not load the procedure");
   assert(!disabled.includes("<omp-decision-skills>"), "disabling skills must also suppress decision routes");
+  await checkSuperstackSkillGate();
   await checkStackTransport();
   await checkSavedStack();
   await checkStackChild();
   await checkDecisionSkills();
+  await checkMoonshot();
   await checkStandaloneWorkflows();
+}
+
+async function checkMoonshot(): Promise<void> {
+  const shipped = readFileSync(join(packageRoot, "skills", "moonshot", "SKILL.md"), "utf8")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  const prompt = `Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`;
+  const flags = ["--offline", "--skills", "moonshot"];
+  const noMoonshot = (body: unknown) =>
+    assert(!textByRole(body, "system", "developer").join("\n").includes("# Automatic Moonshot"));
+  await runRpc([stackTurn("/superstack Reduce latency tenfold and verify it.", true, noMoonshot)],
+    { flags: ["--offline", "--skills", "superstack"], tools: ["read"] });
+  const benchmark = readFileSync(join(packageRoot, "skills/debugging/references/methodology/benchmark-checklist.md"), "utf8").trim();
+  await runRpc([{
+    type: "prompt", message: `/skill:moonshot Establish a comparable performance baseline. ${moonshotBenchmarkProbe}`,
+    requests: 2, inspect: ([initial, result], receipts) => {
+      assertStackPolicy(initial, false, "explicit standalone Moonshot benchmark");
+      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+      assert(textByRole(result, "tool").join("\n").includes(benchmark));
+    },
+  }], { flags, tools: ["read"] });
+  const cwd = mkdtempSync(join(root, "moonshot-shadow-"));
+  const projectMoonshot = join(cwd, ".omp", "skills", "moonshot");
+  mkdirSync(projectMoonshot, { recursive: true });
+  writeFileSync(join(projectMoonshot, "SKILL.md"), "---\nname: moonshot\ndescription: Project-owned fixture\n---\nPROJECT-MOONSHOT-BODY");
+  await runRpc([
+    stackTurn("Reduce latency tenfold and verify it.", false, noMoonshot),
+    stackTurn("/skill:moonshot Compare this project fixture.", false, body => {
+      assert(textByRole(body, "user").some(text => text.includes("PROJECT-MOONSHOT-BODY")));
+    }),
+  ], { flags: ["--offline"], tools: ["read"], saved: { cwd, configPath: config } });
+  for (const stack of [false, true]) {
+    await runRpc([{
+      type: "prompt", message: stack ? `/superstack ${prompt}` : prompt,
+      requests: 2, inspect: ([initial, result], receipts) => {
+        assertStackPolicy(initial, stack, "before Moonshot skill read");
+        assertStackPolicy(result, stack, "after Moonshot skill read");
+        const system = textByRole(initial, "system", "developer").join("\n");
+        assert(system.split("# Automatic Moonshot")[1]?.includes(moonshotPath), "automatic routing must point to the standalone ID");
+        assert(!textByRole(initial).join("\n").includes(shipped), "the full Moonshot skill must not be preloaded");
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+        assert(textByRole(result, "tool").some(text => text.includes(shipped)), "both routes must read the shipped standalone procedure");
+      },
+    }, { type: "goal", op: "get", status: null }], {
+      flags: stack ? ["--offline", "--skills", "superstack,moonshot"] : flags, tools: ["read"],
+    });
+  }
+  await runRpc([
+    stackTurn("Plan improvements without editing.", false, body => {
+      assert(!textByRole(body).join("\n").includes("# Automatic Moonshot"), "the existing flag must disable automatic selection");
+    }),
+    stackTurn("/skill:moonshot Try the local workload.", false, body => {
+      assert(textByRole(body, "user").some(text => text.includes(shipped)), "disabling auto-selection must not disable explicit invocation");
+    }),
+    { type: "goal", op: "get", status: null },
+  ], { flags: [...flags, "--omo-ulw-workflows-disabled"], loadSkills: "without-reader" });
 }
 
 async function checkDecisionSkills(): Promise<void> {
@@ -879,7 +1143,8 @@ async function checkDecisionSkills(): Promise<void> {
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
   const instructions = (prompt: string) => {
     const blocks = [...prompt.matchAll(/<omp-decision-skills>\n([\s\S]*?)\n<\/omp-decision-skills>/g)];
-    assert.equal(blocks.length, 1, "each provider turn must get one decision policy");
+    assert(blocks.length <= 1, "a turn must not duplicate decision policy");
+    if (!blocks.length) return [];
     return [...blocks[0][1].matchAll(/^- skill:\/\/([^\s:]+): /gm)].map(match => match[1]).sort();
   };
   const [ordinary, stacked] = await runRpc([
@@ -887,12 +1152,12 @@ async function checkDecisionSkills(): Promise<void> {
     localTurn("/superstack"),
     stackTurn("같은 상태 파일에 쓰는 작업자 두 명의 충돌을 고쳐줘.", true),
   ], { flags: ["--offline", "--skills", skills.join(",")], tools: ["read"] });
-  for (const prompt of [ordinary, stacked]) {
-    assert.deepEqual(instructions(prompt), skills, "offer all admitted routes in ordinary and Superstack work");
-    for (const name of skills) assert(!prompt.includes(skillBody(name)), `do not preload ${name}`);
-  }
+  assert.deepEqual(instructions(ordinary), [], "OFF must not advertise gated decision routes");
+  assert.deepEqual(instructions(stacked), skills, "ON must advertise the admitted decision routes");
+  for (const name of skills) assert(!stacked.includes(skillBody(name)), `do not preload ${name}`);
 
   await runRpc([
+    localTurn("/superstack"),
     "같은 요청이 두 번 전송되는 원인을 조사해.",
     { type: "prompt", message: `같은 가정에 기댄 다른 두 수정이 같은 확인에서 실패했어. 다음 수정 전에 전제를 판별해. ${decisionReadProbe}`,
       requests: 3, inspect: (bodies, receipts) => {
@@ -927,6 +1192,7 @@ async function checkDecisionSkills(): Promise<void> {
 
   const decisionArgs = "Apply the existing decision procedure to this case.";
   await runRpc([
+    localTurn("/superstack"),
     ...decisionPrinciples.map(name => stackTurn(`/skill:${name} ${decisionArgs}`, false, body => {
       const user = textByRole(body, "user").at(-1) ?? "";
       assert(user.includes(skillBody(name)), `explicit ${name} must deliver its procedure without a reader`);
@@ -947,7 +1213,11 @@ async function checkStandaloneWorkflows(): Promise<void> {
     "create-formal-verification-skill": "Author a reusable formal check of this retry invariant.",
     "maintain-formal-verification-skill": "Reconcile the formal model after the state transitions changed.",
     recall: "이 저장 형식 작업은 어디까지 했지?",
+    "skill-authoring": "Draft a reusable skill without installing it.",
+    "trace-forensics": "Diagnose an existing CPU profile without attaching to a running process.",
+    refactor: "Simplify the parser without changing which inputs it accepts.",
     "improve-task-prompt": "/super-plan migrate the database",
+    unslop: "/super-plan is not just useful, but crucial for our work.",
     "benchmark-checklist": "Verify the measured speedup on the real export path.",
     "principle-migrate-callers-then-delete-legacy-apis": "Cut over the internal API and verify its callers.",
   } as const;
@@ -960,19 +1230,49 @@ async function checkStandaloneWorkflows(): Promise<void> {
       assert(user.includes(`[Skill directory: ${directory}]`) && user.includes(shipped) && user.includes(task),
         `native invocation must deliver the ${name} body and its argument`);
       assert.deepEqual(offeredTools(body), ordinaryTools, "native skill invocation does not grant tools");
-      assert(!textByRole(body).join("\n").includes("<omp-super-plan-pointer>"), "literal prompt arguments may not route another workflow");
+      const delivered = textByRole(body).join("\n");
+      assert(!delivered.includes(`<omp-${name}-pointer>`), `native ${name} delivery must not add a second skill pointer`);
+      assert(!delivered.includes("<omp-super-plan-pointer>"), "literal prompt arguments may not route another workflow");
       assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-ulw-policy>"));
     }));
+  for (const name of ["unslop", "refactor"] as const) {
+    const file = join(packageRoot, "skills", name, "SKILL.md");
+    const shipped = readFileSync(file, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+    await runRpc([
+      localTurn("/superstack"),
+      stackTurn(`/${name} ${tasks[name]}`, false, body => {
+        const delivered = textByRole(body).join("\n");
+        assert(delivered.includes(shipped), `/${name} must deliver its own procedure on its first readerless invocation`);
+        assert(textByRole(body, "user").some(text => text.includes(tasks[name])));
+        assert(!offeredTools(body).includes("read"));
+      }),
+      localTurn("/superstack off"),
+      stackTurn("Explain the previous result, without opening a skill.", false, body => {
+        assert(!textByRole(body).join("\n").includes(shipped), `/${name} must not re-deliver its gated procedure after disabling`);
+      }),
+    ], { flags: ["--offline", "--skills", name], loadSkills: "without-reader" });
+  }
   await runRpc([
     stackTurn("두 초안을 비교만 해줘. 현재 상태에서 작업을 재개하지 마.", false, body => {
       ordinaryTools = offeredTools(body);
       assert(!textByRole(body, "user").join("\n").includes("[Skill directory:"),
         "ordinary comparison and pause requests must not be rewritten into skill invocations");
-      assert(!/^\s*- improve-task-prompt(?: \(|:)/m.test(textByRole(body, "system", "developer").join("\n")),
-        "the explicit-only skill must not be advertised in an ordinary turn");
+      assert(!/^\s*- (?:improve-task-prompt|refactor|unslop)(?: \(|:)/m.test(textByRole(body, "system", "developer").join("\n")),
+        "explicit-only skills must not be advertised in an ordinary turn");
     }),
+    localTurn("/superstack"),
+    // Check native invocations first, before slash-command pointers enter provider history.
     ...explicit,
-    stackTurn("Continue with an unrelated explanation.", false, body => {
+    ...(["unslop", "refactor"] as const).map(name =>
+      stackTurn(`/${name} ${tasks[name]}`, false, body => {
+        const delivered = textByRole(body).join("\n");
+        assert.equal(delivered.split(`<omp-${name}-pointer>`).length - 1, 1, "the slash command must point to the skill once");
+        assert(delivered.includes(join(packageRoot, "skills", name, "SKILL.md")));
+        assert(textByRole(body, "user").some(text => text.includes(tasks[name])), "the slash command preserves the task");
+        assert(!delivered.includes("<omp-super-plan-pointer>") && !delivered.includes("<omp-ulw-policy>"));
+        assert.deepEqual(offeredTools(body), ordinaryTools, "the slash command does not grant tools");
+      })),
+    stackTurn("Continue with an unrelated explanation.", true, body => {
       assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-ulw-policy>"), "a rewrite must not arm later turns");
     }),
   ], { flags: ["--offline", "--skills", Object.keys(tasks).join(",")], loadSkills: "without-reader" });
@@ -1097,6 +1397,7 @@ async function checkExistingSuper(): Promise<void> {
   ] as const;
   const superSkills = ["super", ...workflows.map(([name]) => name)];
   await runRpc([
+    localTurn("/superstack"),
     { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
       assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
       const commands: unknown[] = data.commands;
@@ -1126,9 +1427,12 @@ async function checkExistingSuper(): Promise<void> {
     } },
     "inspect installed skill metadata",
   ], { loadSkills: true });
-  for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "refactor"]) {
+  for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "unslop", "reflection", "refactor"]) {
     const command = name === "browser" ? "web-browser" : name;
-    const [prompt] = await run([`/${command} exercise installed routing`]);
+    const invocation = `/${command} exercise installed routing`;
+    const [prompt] = stackSkillNames.includes(name)
+      ? await runRpc([localTurn("/superstack"), invocation], { flags: ["--offline", "--skills", name], loadSkills: "without-reader" })
+      : await run([invocation]);
     const body = JSON.stringify(requests.at(-1));
     assert(body.includes(`<omp-${name}-pointer>`), `real command must resolve its skill pointer: ${name}`);
     assert(body.includes(join(packageRoot, "skills", name, "SKILL.md")));

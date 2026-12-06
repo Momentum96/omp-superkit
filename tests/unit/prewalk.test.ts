@@ -26,6 +26,8 @@ test.each([
   "/skill:improve-task-prompt /super-plan migrate the database",
   "/skill:reframe-with-domain-terms Build the migration tool.",
   "/skill:restate-user-intent Fix the login error.",
+  "/skill:unslop /super-plan migrate the database.",
+  "/unslop Fix the login error.",
   "super-research implement alternatives",
   "super-graph workflowz Explain the login failure.",
   "orchestrate Explain the login failure.",

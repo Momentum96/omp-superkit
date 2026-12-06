@@ -6,11 +6,11 @@ disable-model-invocation: true
 
 # Audit agent guidance
 
-Review unstructured text addressed to agents. Default the inventory to the repository; honor narrower paths or read-only scope. Read bundled Markdown links relative to the absolute skill directory OMP supplies, without invoking another skill. Use the applicable sections of [Context Debloat](../context-debloat/SKILL.md) for OMP context inventory, prompt-delivery checks, and ablation setup; reuse sections already read.
+Review unstructured text addressed to agents. Default the inventory to the repository; honor narrower paths or read-only scope. Read bundled Markdown links relative to the absolute skill directory OMP supplies, without invoking another skill.
 
 ## 1. Inventory and classify each claim
 
-Include the in-scope `AGENTS.md` or equivalent root instructions, active harness rules and skills, and architecture or specification documents that agents read. Use the classifications and actual-delivery checks in [Inventory the context](../context-debloat/SKILL.md#inventory-the-context-that-actually-arrives). For multi-file edits, record per-file and total bytes before and after.
+Include the in-scope `AGENTS.md` or equivalent root instructions, active harness rules and skills, and architecture or specification documents that agents read. Classify each claim as restating code or types, mechanically enforceable, or requiring judgment. For multi-file edits, record per-file and total bytes before and after.
 
 ## 2. Enforce before deleting
 
@@ -20,7 +20,7 @@ Keep the always-on root concise. Put task-specific judgment in an on-demand skil
 
 ## 3. Ablate surviving judgment when warranted and authorized
 
-Use [the ablation protocol](../context-debloat/SKILL.md#ablate-guidance-before-deleting-it) for a requested comparison. Don't let a higher score outweigh a regression in a required probe. Check each run for cross-condition reads of Git history, sibling branches, and other runs. Counterbalance presentation order if comparing outputs pairwise. If scope ends at cleanup, or isolation or judging is unavailable, report eligible claims and the gap instead of claiming an experiment. For a multi-file cleanup, one pointer to the next step is enough. This skill does not authorize extra providers, spending, or data transfer.
+Use [blinded evaluation](../superstack/references/compare.md#blinded-evaluation) for a requested comparison. Select one or two representative tasks with objective rubrics and stress or probe tests. Pre-register the prune rule, then run three fresh isolated replicates per condition: current guidance, domain-only guidance, and minimal root guidance. Grade blinded diffs and built artifacts with probes and an independent judge; don't let a higher score outweigh a regression in a required probe. Check each run for actual file reads and for leaks across Git history, sibling branches, and other runs. Counterbalance presentation order if comparing outputs pairwise. If scope ends at cleanup, or isolation or judging is unavailable, report eligible claims and the gap instead of claiming an experiment. For a multi-file cleanup, one pointer to the next step is enough. This skill does not authorize extra providers, spending, or data transfer.
 
 ## 4. Deliver and prune by the rule
 

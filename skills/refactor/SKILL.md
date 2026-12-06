@@ -1,90 +1,24 @@
 ---
 name: refactor
-description: "Guides safe refactoring and cleanup with OMP-native symbol, AST and test verification."
+description: "Refactor focused-to-medium changes without changing behavior: pin the contract, simplify the structure, migrate callers, and prove equivalence."
 disable-model-invocation: true
 ---
 
-# Safe refactoring
+# Refactoring
 
-Use this skill when the user asks to refactor, simplify, extract or
-restructure code. Preserve observable behavior, project boundaries and
-unrelated user changes.
+**You own the contract. The structure changes. The behavior does not.** A feature adds behavior; a bug fix corrects it.
 
-## Scope first
+If cleanup reveals a missing feature or a real bug, split it out and deliver the structural change first against the pinned contract. An intentional redesign is a feature: name it and follow [programming](../programming/SKILL.md) for implementation. Route large or cross-cutting structural work to [Solve open-ended tasks](../solve-open-ended-tasks/SKILL.md). This procedure is for focused-to-medium changes.
 
-Identify the exact files or symbols, callers, tests and public contracts
-before editing. Use `read` for the implementation and its owner tests. Use
-`lsp` for definitions, references, implementations and diagnostics when the
-language server is available. Use `ast_grep` for structural search and
-`ast_edit` for codemods; use `grep` only for literal references. Check each
-mounted tool command with `<tool> --help`, or use the advertised schema if the
-host exposes the tool directly.
+1. **Pin the behavior contract first.** Trace the affected subsystem, then establish a characterization test, snapshot, or equivalence harness that captures the current behavior before moving structure. If there is no coverage, write the pin before touching structure. Type checking and lint are not a pin.
+2. **Name the structure the code is missing.** Apply [Model the domain](../principle-model-the-domain/SKILL.md). Leave clear, local code alone. The reshape must remove branches or invalid states, not add indirection.
+3. **Name the target shape.** State what the module layout, types, and call graph would be if built today. Apply [Design core structure first](../principle-design-core-structure-first/SKILL.md) and [Redesign from first principles](../principle-redesign-from-first-principles/SKILL.md). If the target crosses a function boundary, use [Design code architecture](../design-code-architecture/SKILL.md) to settle the shape before the move.
+4. **Subtract before you add.** Apply [Subtract before you add](../principle-subtract-before-you-add/SKILL.md): delete dead code, collapse one-caller wrappers, drop redundant validators, and remove orphan references before introducing the new shape. Make the [smallest complete change](../principle-prefer-smallest-complete-change/SKILL.md) that reaches that shape. Revert speculative cleanup.
+5. **Move in small, behavior-preserving steps.** Keep the pin green after each step. For an internal API reshape, [migrate every caller and delete the old API in the same change](../principle-migrate-callers-then-delete-legacy-apis/SKILL.md), with no shim or parallel paths. Spot-check every rename in the actual files, including strings, prose, and back-references. Delegate mechanical edits to a permitted subagent using the configured refactoring model, with specific files, names being moved, and behavior to preserve. Match the worker's reasoning level to the job.
+6. **Prove behavior is unchanged on the real artifact.** Apply [Verify at the real consumer](../principle-verify-at-real-consumer/SKILL.md). Compilation does not establish equivalence. For larger reshapes, compare old and new output, replay a baseline recording, or run the same smoke path against each version on the matching surface.
+7. **Confirm the change is worth keeping.** Apply [Minimize reader load](../principle-minimize-reader-load/SKILL.md). If the diff makes nothing easier to understand, revert the refactor.
+8. **Prepare small, ordered delivery units.** Use [Sequence verifiable units](../principle-sequence-verifiable-units/SKILL.md): subtraction, then reshape, then follow-on cleanup. Each behavior-preserving unit stays green before the next. When authorized, rebase into those commits and follow the [pull request workflow](../superstack/SKILL.md#pick-the-playbook).
 
-Do not widen a cleanup into a new abstraction, dependency, compatibility
-layer or unrelated bug fix. If the requested outcome is clear, proceed
-without an unnecessary confirmation step. Ask only when two materially
-different scopes or behaviors remain unresolved.
+**Reply:** What structure changed, which pin held, what proved equivalence, what became easier to understand, what shipped, and what was reverted. No new behavior.
 
-When safety depends on an assumption about an older consumer, stored or
-serialized data, or execution timing, read the
-[change-risk reference](../review-work/references/change-risk.md). Identify
-what must be true for the change to be safe, trace the actual consumer, and
-separate what it demonstrated from what remains unverified before editing.
-
-## Choose the smallest change
-
-Read bundled Markdown relative to this skill's absolute directory without
-invoking another skill. Before editing, apply
-[Subtract Before You Add](../principle-subtract-before-you-add/SKILL.md).
-Inspect existing indirection and mutable state using the
-[reader-load procedure](../principle-minimize-reader-load/SKILL.md).
-Pick the smallest target shape that reduces one of those burdens before
-considering a new layer. Keep code whose shape is already clear and local.
-Extract a unit only when it has a real boundary or a second
-meaningful caller. Introduce a new abstraction only when the current
-contract requires multiple implementations. If a move changes a function
-contract or state owner, settle the target signatures and ownership first
-using [Design code architecture](../design-code-architecture/SKILL.md).
-
-For an internal API cutover, read the standalone
-[Migrate Callers Then Delete Legacy APIs](../principle-migrate-callers-then-delete-legacy-apis/SKILL.md) procedure.
-
-## Safe execution
-
-1. Pin the current behavior with the narrowest relevant owner test or
-   executable scenario before moving code. If none covers that behavior,
-   establish the pin first. Keep intentional behavior changes separate.
-2. Map callers and references before renaming or moving symbols.
-3. Prefer LSP rename and code actions for symbol-aware changes.
-4. Preview AST rewrites before applying them.
-5. Make one coherent edit per unit. Read the affected files and spot-check
-   literal rename references in strings, prose, and back-references a
-   symbol-aware tool may miss. Run the behavior pin after each completed
-   unit, including a single-unit refactor. For dependent changes, follow
-   [verifiable units](../principle-sequence-verifiable-units/SKILL.md) and
-   proceed only after the preceding unit passes. Keep a coordinated
-   internal API cutover in one unit.
-6. Run a real smoke path for user-visible behavior on the final result.
-   For a larger reshape, also prove old and new behavior equivalent through
-   the affected entry points: compare outputs on the same inputs, replay a
-   baseline recording, or run the same real-surface scenario before and
-   after. Compilation or lint alone is not equivalence proof.
-
-Test observable behavior or machine-consumed structure. Preserve assertions
-about exact output when that output is part of a supported contract. Do
-not pin incidental wording in prompt prose, comments, or cleanup text.
-Do not weaken, skip or delete a failing test to get green. For removal in an
-internal API cutover, follow the standalone procedure's test retention proof.
-A failure on the unchanged baseline remains a separate finding.
-
-## Stop conditions
-
-Stop when the behavior pin and relevant checks pass, affected callers have
-migrated, and the changed path is easier to understand. Report the concrete
-reader-load delta: what forwarding layer, duplicated decision, or hidden
-state a reader no longer has to trace. If nothing becomes easier to trace,
-undo only your separable refactor or leave that candidate unapplied. Do not
-undo user edits. Report pre-existing failures separately.
-
-Internal API cutover guidance adapts pstack; see
-[pinned source and MIT notice](../superstack/ATTRIBUTION.md).
+See [OMP permissions](../superstack/ATTRIBUTION.md#authority-and-host-differences) and the [pinned source and MIT notice](../superstack/ATTRIBUTION.md#standalone-pstack-catalog).

@@ -414,16 +414,20 @@ describe("Native SUPER session behavior", () => {
 
   test("non-SUPER skill commands emit installed pointers without arming SUPER or leaking into children", async () => {
     expect(new Host().commands.has("computer")).toBe(false);
-    for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection"]) {
+    for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "unslop", "reflection"]) {
       const host = new Host();
       expect(host.commands.has("browser")).toBe(false);
+      if (name === "unslop") {
+        host.skillCommands = [{ source: "skill", name: `skill:${name}`, path: join(skillDirectory(name), "SKILL.md") }];
+        await host.command("superstack");
+      }
       const command = name === "browser" ? "web-browser" : name;
       await host.commands.get(command)!("the assigned workflow", host.context);
       const prepared = host.prepare(host.submitted!, "extension")!;
       expect(prepared.systemPrompt).toEqual(["host", "project rules"]);
       expect(prepared.message?.content).toContain(`<omp-${name}-pointer>`);
       expect(existsSync(new URL(`../../skills/${name}/SKILL.md`, import.meta.url))).toBe(true);
-      expect(host.entries).toHaveLength(0);
+      expect(host.entries.some(entry => entry.type === "custom" && entry.customType === "omo-ultrawork:state")).toBe(false);
       for (const text of ["`/" + name + "`", "open /" + name + "/SKILL.md", "Do not run /" + name, "[REPORT] /" + name]) expect(new Host().prepare(text)).toBeUndefined();
       expect(new Host().prepare(`/skill:${name} do the task`)).toBeUndefined();
       const child = new Host();

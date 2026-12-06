@@ -14,7 +14,7 @@ Start in the user-named area or choose a promise whose violation harms users and
 
 ## 2. Write the reusable check
 
-Follow the [skill drafting contract](../superstack/references/skill-authoring.md#draft-and-validate). Write only the authorized project skill, model, properties and harness, or the requested editable draft. Use the project's actual names and paths. Give the next agent:
+Follow the [skill drafting contract](../skill-authoring/SKILL.md#draft-and-validate). Write only the authorized project skill, model, properties and harness, or the requested editable draft. Use the project's actual names and paths. Give the next agent:
 
 - The verified property and harm, the covered files and functions, the [code correspondence](../superstack/references/formal-check.md#establish-correspondence), and the commit or exact working inputs last confirmed to match it.
 - One short reproducible invocation using the resolved, approved tool version and stated inputs, bounds and assumptions. Describe what completion within scope proves, what a relevant violation looks like, and how a modeling issue or a run failure differs from a product bug.

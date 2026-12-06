@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Create a personal workflow skill
 
-The output is one reusable `<handle>-mode` skill, not a change to agent defaults. Use [skill authoring](skill://superstack/references/skill-authoring.md) for the source, validation, and placement contract. A single task recipe, such as how to write a commit message, is a normal skill rather than a personal mode.
+The output is one reusable `<handle>-mode` skill, not a change to agent defaults. Use [skill authoring](skill://skill-authoring) for the source, validation, and placement contract. A single task recipe, such as how to write a commit message, is a normal skill rather than a personal mode.
 
 ## 1. Find the starting point
 
@@ -24,6 +24,6 @@ Use the live structured question tool when available, otherwise numbered choices
 
 Cluster confirmed rules under only the headings they need. Prefer specific instructions, such as using a table for comparable options, over generic advice to communicate clearly. In instructions use "the user," not their name. Preserve each rule's scope, reference existing skills rather than copying them, and omit persona filler. Do not import someone else's mode. Resolve contradictions using the latest relevant explicit direction.
 
-Write complete `SKILL.md` source with `name: <handle>-mode` and `disable-model-invocation: true` by default. Use one YAML scalar for the description. Name the handle and the mode's explicit invocation, and describe what it means to work in the user's style. Don't use generic task keywords as triggers. For a new mode, use the user's chosen handle and established category if relevant. Revise an existing skill in place only when the user authorized that edit. Apply [Remove AI writing filler](skill://remove-ai-writing-filler) to the draft. Show it to the user and iterate against concrete examples: does it sound like their actual working rules, and did it miss an important exception? Don't substitute a benchmark for their feedback. Tune the description further only when a real trigger check shows a problem.
+Write complete `SKILL.md` source with `name: <handle>-mode` and `disable-model-invocation: true` by default. Use one YAML scalar for the description. Name the handle and the mode's explicit invocation, and describe what it means to work in the user's style. Don't use generic task keywords as triggers. For a new mode, use the user's chosen handle and established category if relevant. Revise an existing skill in place only when the user authorized that edit. Apply [Unslop](skill://unslop) to the draft. Show it to the user and iterate against concrete examples: does it sound like their actual working rules, and did it miss an important exception? Don't substitute a benchmark for their feedback. Tune the description further only when a real trigger check shows a problem.
 
 Return the editable source or authorized draft path and the short list of choices still unresolved. Drafting does not install a skill, persist memories or preferences, change settings, commit, or publish. Use only the native authoring route and approved destination if the user also requests installation.

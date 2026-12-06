@@ -86,7 +86,7 @@ Split by responsibility, not by line count alone. Keep `main.go` focused on wiri
 
 ## Existing codebases — non-strict project
 
-When editing an existing `.go` file that doesn't follow these rules: **write new code in strict style, don't refactor existing code in the same change.** Use the `remove-ai-slops` skill for branch-scope cleanup.
+When editing an existing `.go` file that doesn't follow these rules: **write new code in strict style, don't refactor existing code in the same change.** Use [scoped structural cleanup](../code-smells.md#scoped-structural-cleanup) for explicitly scoped cleanup.
 
 ## Activation
 

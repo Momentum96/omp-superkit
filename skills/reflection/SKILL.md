@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Reflection
 
-Run for an explicit `/skill:reflection` invocation or a request or assignment that names the memory task. Another workflow may use the evidence filter read-only without invoking persistence. A plain “reflect on this session” without a memory request belongs to [Review a session for skill improvements](../review-session-for-skill-improvements/SKILL.md). Memory writes still require authorized persistence scope. This is not an automatic hook or a replacement memory service.
+Run for an explicit `/skill:reflection` invocation or a request or assignment that names the memory task. Another workflow may use the evidence filter read-only without invoking persistence. For “reflect on this session” without a memory request, inspect the active transcript, identify evidence-backed changes to existing guidance, and report proposals and missing coverage without writing memory or editing skills. When admitted, [Review a session for skill improvements](../review-session-for-skill-improvements/SKILL.md) supplies the detailed review and approval procedure. Memory writes still require authorized persistence scope. This is not an automatic hook or a replacement memory service.
 
 ## Persistence boundary
 
@@ -48,7 +48,7 @@ Route a correction by what would prevent the same mistake next time:
 
 - **Durable fact or preference:** Retain or update it through the existing memory workflow when the evidence supports its lasting scope and it would change a future action. Keep a task-local exception in its task context; do not promote it to a standing preference.
 - **Already covered:** If a relevant memory or skill already states the same rule clearly for the same scope, report the duplicate in `skipped` rather than writing another copy. Distinguish a missed existing rule from a missing rule. If the new evidence changes the rule or reveals a real gap, use the existing correction or managed-workflow path only within its authorized scope.
-- **Enforceable in the project:** Use the proposal route in [Correct](skill://correct) instead of storing another reminder. Put its enforcement owner and bad/valid cases in `skipped`; do not implement the proposal, open a backlog item, or add a report field.
+- **Enforceable in the project:** Use the proposal route in [Prevent a recurring mistake](../programming/references/implementation-decisions.md#prevent-a-recurring-mistake) instead of storing another reminder. Put its enforcement owner and bad/valid cases in `skipped`; do not implement the proposal, open a backlog item, or add a report field.
 
 See the [source attribution](../superstack/ATTRIBUTION.md) for the upstream correction triage adapted here. The native persistence and ownership rules above still apply.
 
@@ -64,7 +64,7 @@ Resolve contradiction in favor of latest **relevant** evidence, not merely the m
 
 For learned workflows, act only when an exposed native capability supports the change and ownership is confirmed. Supply only the approved evidence and generalizable procedure and choose at most one supported operation. A proposal is not a persistence receipt. If the operation is unavailable, report the gap and retain the reusable lesson as ordinary memory only if useful; do not present it as an installed skill.
 
-Preserve useful existing learned workflow content and metadata; make the minimum correction or extension. If no durable multi-step procedure qualifies, do not create a skill. Use the drafting criteria in [Author a skill](skill://superstack/references/skill-authoring.md) without changing the managed-store restrictions above. Deprecation or splitting must preserve discoverability through actual supported linkage fields. Do not hardcode session timestamps, ports, usernames or temporary paths or claim managed companion files exist without receipts.
+Preserve useful existing learned workflow content and metadata; make the minimum correction or extension. If no durable multi-step procedure qualifies, do not create a skill. Use the [managed workflow drafting criteria](references/mnemopi.md#draft-a-managed-workflow) without changing the managed-store restrictions above. Deprecation or splitting must preserve discoverability through actual supported linkage fields. Do not hardcode session timestamps, ports, usernames or temporary paths or claim managed companion files exist without receipts.
 
 ## 4. Review receipts and integrity
 

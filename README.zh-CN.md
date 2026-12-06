@@ -24,18 +24,22 @@ omp -e ./omp-superkit
 
 - `/super 修复重复通知并验证重试路径` 使用 SUPER 的目标和自动续行机制，但不自动选择工作流。
 - `/superstack 为什么重试时会发两次通知？先别改代码。` 把调查方法交给 Superkit，只解释原因，不修改文件。接着说 `现在修好它，并确认重试时只发一次通知。` 即可要求修复并验证，无需重复输入 `/superstack`。
-- `/superstack Moonshot：保持功能和工作负载不变，把冷启动从 40 秒降到 4 秒。` 用于[实际推进一个高挑战目标](skills/superstack/references/moonshot.md)。根据结果调整方法，并在证实达标或遇到实际限制时停止。
+- `/superstack Moonshot：保持功能和工作负载不变，把冷启动从 40 秒降到 4 秒。` 用于[实际推进一个高挑战目标](skills/moonshot/SKILL.md)。根据结果调整方法，并在证实达标或遇到实际限制时停止。
 - 需要组合多个步骤时，可在 Superstack 模式下说 `在设置页面加上这个选项，再用窄窗口确认显示效果。` 它会为实现和界面验证分别选择合适的流程，无需指定技能名称。
 
+用 `/skill:moonshot <任务>` 可直接使用 Moonshot Engineering，无需开启 Superstack。明确要求数量级性能提升、保持行为不变的大幅代码删减、将历史缺陷转为属性测试，或证明或证伪隐含不变量时，主代理也可自动选择它。仅要求计划或审计不代表授权实现。两种方式都不会创建原生目标，`--omo-ulw-workflows-disabled` 会关闭自动选择。
+
 单独输入 `/superstack` 只开启模式，不启动任务。也可用 `/superstack <任务>`、位于输入开头的 `superstack <任务>` 或 OMP 的 `/skill:superstack <任务>` 开启模式并交代任务。模式会继续用于当前会话分支中的后续请求，压缩对话或恢复该分支后仍然有效；新会话和子任务不会继承它。要关闭，请输入 `/superstack off`，让 `off` 成为唯一参数。关闭此模式不会关闭 SUPER，也不会改变已有目标或其暂停状态。
+
+包括 `refactor`、`skill-authoring` 和 `trace-forensics` 在内的 [pstack 派生技能](skills/superstack/references/pstack-catalog.md)须在 Superstack 开启时使用。关闭时，OMP 不会列出这些命令，并拒绝直接调用或读取这些技能。`/superstack`、SUPER 和 `moonshot` 等独立技能不受影响。这是 OMP 的访问规则，不是操作系统文件沙箱。
 
 只想在当前回合使用时，可以在提示词中加入独立的小写词 `superstack`，例如 `super superstack orchestrate <任务>`。此扩展关键词遵守 OMP 的 `magicKeywords.enabled` 设置，不会持续启用模式、改变 OMP 内置关键词或覆盖已明确指定的工作流。仅提及关键词而不启用时，请用反引号括起来。
 
 [Superstack](skills/superstack/SKILL.md) 只新增一个命令，不引入一套子命令。它不会自动配置外部机器人、定时任务或隧道；启用模式不等于授权安装工具、提交代码、创建 PR、部署或产生费用。
 
-### Moonshot 探索代理
+### Moonshot Engineering 任务代理
 
-[Moonshot 流程](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work)可以让独立的 [`moonshot-task` 代理](agents/moonshot-task.md)挑战更高的目标，而不改动主任务目标。例如：`继续改善冷启动。让 moonshot-task 探索在同一冷缓存负载下，如何消除第一帧正确画面之前的运行时着色器翻译。不要预设方法。` 探索代理可以在分配范围内使用 OMP 允许的工具实现并运行实验，主代理负责决定是否采用并验证结果。
+[Moonshot 技能](skills/moonshot/SKILL.md#delegate-a-bounded-slice)可以将四种模式中的一个明确子任务交给独立的 [`moonshot-task` 代理](agents/moonshot-task.md)。例如：`让 moonshot-task 按根因归纳过去六个月的导出缺陷，并提出可执行的属性。不要修改产品代码。` 子代理按模式返回证据，主代理决定是否采用并验证整合后的结果。
 
 代理默认使用 OMP 的 **SLOW** 角色（`@slow`）。可用时推荐 **GPT‑6.2 Astra**：在 `/model` 的 Roles 中为 SLOW 指定它，或单次运行时将供应商的准确模型选择器传给 `--slow`。`moonshot-task` 是原生 `task` 代理，不是斜杠命令。
 

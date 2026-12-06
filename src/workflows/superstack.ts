@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { messageText, nativeSkillDetails, nativeSkillHeader, nativeSkillInvocation, nativeSkillPrompt, projectText, sameSkillPath } from "./native-skill";
 import type { SuperApi, SuperContext } from "./super";
+import { registerSuperstackSkillGate } from "./superstack-skills";
 
 const name = "superstack";
 const stateType = "omp-superstack:state";
@@ -43,8 +44,36 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
   let nativeTurn: NativeTurn | undefined;
   let controlTurn = false;
   let initialCli = true;
+  let keywordActive = false;
+  let catalogChanged = false;
+  const active = (ctx: SuperContext) => ctx.agent.kind === "main" && !disabled() &&
+    ctx.sessionManager.getSessionId() === sessionId && (enabled || keywordActive);
+  const skills = registerSuperstackSkillGate(pi, dirname(directory), active);
 
-  const restore = (ctx: SuperContext) => {
+  const refreshCatalog = async (ctx: SuperContext) => {
+    if (!catalogChanged) return;
+    catalogChanged = false;
+    await skills.refresh(ctx);
+  };
+  const clearKeyword = (ctx: SuperContext) => {
+    if (keywordActive) {
+      keywordActive = false;
+      skills.sync(ctx);
+    }
+  };
+  // Aborted turns skip session_stop. Clear the temporary grant on either
+  // terminal event, before the frontend can query the next command catalog.
+  pi.on("agent_end", async (_event, ctx) => {
+    clearKeyword(ctx);
+    await refreshCatalog(ctx);
+  });
+  pi.on("session_stop", (_event, ctx) => {
+    clearKeyword(ctx);
+    return undefined;
+  });
+
+  const restore = (ctx: SuperContext, refresh = false) => {
+    const previous = enabled;
     sessionId = ctx.sessionManager.getSessionId();
     enabled = ctx.agent.kind === "main" && ctx.sessionManager.getBranch().findLast(entry =>
       entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data === true;
@@ -53,14 +82,23 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
     nativeTurn = undefined;
     controlTurn = false;
     initialCli = true;
+    keywordActive = false;
+    catalogChanged = false;
+    skills.sync(ctx);
+    if (refresh && previous !== enabled) {
+      catalogChanged = true;
+      return refreshCatalog(ctx);
+    }
   };
   const sync = (ctx: SuperContext) => {
     if (sessionId !== ctx.sessionManager.getSessionId()) restore(ctx);
   };
-  const setEnabled = (next: boolean) => {
+  const setEnabled = (next: boolean, ctx: SuperContext) => {
     if (next === enabled) return false;
     pi.appendEntry(stateType, next);
     enabled = next;
+    catalogChanged = true;
+    skills.sync(ctx);
     return true;
   };
   const control = async (args: string, ctx: SuperContext) => {
@@ -71,8 +109,12 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
       if (!next) {
         nativeTurn = undefined;
         controlTurn = false;
+        keywordActive = false;
       }
-      if (setEnabled(next)) await ctx.sessionManager.ensureOnDisk?.();
+      if (setEnabled(next, ctx)) {
+        await ctx.sessionManager.ensureOnDisk?.();
+        await refreshCatalog(ctx);
+      }
       ctx.ui.notify(next ? "Superstack enabled for this branch." : "Superstack disabled for this branch.", "info");
     }
     return { handled: true };
@@ -87,7 +129,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
       if (!args || args === "off") {
         await control(args, ctx);
       } else {
-        if (!disabled()) setEnabled(true);
+        if (!disabled() && setEnabled(true, ctx)) await refreshCatalog(ctx);
         await pi.sendUserMessage(`superstack ${args}`);
       }
     },
@@ -120,12 +162,16 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
 
   return {
     restore,
+    active,
+    skills,
     input(text: string, ctx: SuperContext) {
+      sync(ctx);
+      const blocked = skills.input(text, ctx);
+      if (blocked) return blocked;
       if (ctx.agent.kind !== "main") return;
       const prefix = superstackPrefix(text);
       const native = nativePrefix.exec(text)?.[0];
       if (!prefix && !native) return;
-      sync(ctx);
       if (native) {
         const args = text.slice(native.length).trim();
         // Keep host native dispatch (including its exact body) when routing is disabled.
@@ -134,7 +180,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
       }
       const args = text.slice(prefix?.length ?? 0).trim();
       if (!args || args === "off") return control(args, ctx);
-      if (!disabled()) setEnabled(true);
+      if (!disabled()) setEnabled(true, ctx);
       // Keep the original arguments, attribution, and attachments in the host's ordinary input path.
       return { text: text.replace(/^(\s*)\//, "$1") };
     },
@@ -180,7 +226,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
           for (const delivery of delivered.reverse()) {
             const expanded = nativeMessage(nativeDetails(delivery.message), delivery.text);
             if (!expanded?.explicit || !admitted()) continue;
-            if (!routingDisabled) setEnabled(expanded.args.trim() !== "off");
+            if (!routingDisabled) setEnabled(expanded.args.trim() !== "off", ctx);
             if (delivery.message === user) {
               nativeTurn = { text, timestamp: user.timestamp, args: expanded.args, initial: false };
             }
@@ -196,12 +242,12 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
             const prefix = superstackPrefix(text);
             if (rawNative && admitted()) {
               const args = text.slice(rawNative.length).trim();
-              if (!routingDisabled) setEnabled(args !== "off");
+              if (!routingDisabled) setEnabled(args !== "off", ctx);
               nativeTurn = { text, timestamp: user.timestamp, args, initial: true };
             } else if (prefix) {
               const args = text.slice(prefix.length).trim();
               controlTurn = !args || args === "off";
-              if (args === "off" || !routingDisabled) setEnabled(args !== "off");
+              if (args === "off" || !routingDisabled) setEnabled(args !== "off", ctx);
             }
           }
         }
@@ -209,9 +255,23 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
 
       const native = nativeTurn?.text === text && nativeTurn.timestamp === user?.timestamp ? nativeTurn : undefined;
       const nativeOff = native?.args.trim() === "off" && !routingDisabled;
-      const route = !routingDisabled && !specialist && !native && ((user && keyword?.(text, user.timestamp)) || enabled);
+      const oneTurn = Boolean(!routingDisabled && !specialist && !native && user && keyword?.(text, user.timestamp));
+      if (keywordActive !== oneTurn) {
+        keywordActive = oneTurn;
+        skills.sync(ctx);
+      }
+      const route = !routingDisabled && !specialist && !native && (keywordActive || enabled);
       const ownControl = controlTurn || nativeOff;
-      if (!route && !ownControl && !native?.initial && !messages.some(nativeDetails)) return;
+      const skillsClosed = !active(ctx);
+      const closedSkill = (message: Message) => {
+        const details = skillsClosed && nativeSkillDetails(message);
+        return details && skills.owns(details.path);
+      };
+      const closedDirective = (message: Message) => skillsClosed &&
+        message.role === "custom" && message.customType === "omo-ultrawork:directive" &&
+        typeof message.content === "string" && /<omp-(?:refactor|unslop)-pointer>/.test(message.content);
+      if (!route && !ownControl && !native?.initial &&
+        !messages.some(message => nativeDetails(message) || closedSkill(message) || closedDirective(message))) return;
 
       const projected: Message[] = [];
       let changed = false;
@@ -222,6 +282,18 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
         }
         if (index === latest && native?.initial && !nativeOff) {
           projected.push(...projectText(message, nativeSkillPrompt(name, skill.body(), directory, native.args)));
+          changed = true;
+          continue;
+        }
+        if (closedSkill(message)) {
+          const args = nativeSkillInvocation(messageText(message))?.args ?? "";
+          projected.push(...projectText(message, args));
+          changed = true;
+          continue;
+        }
+        if (closedDirective(message)) {
+          const remaining = messageText(message).replace(/<omp-(refactor|unslop)-pointer>[\s\S]*?<\/omp-\1-pointer>/g, "").trim();
+          projected.push(...projectText(message, remaining));
           changed = true;
           continue;
         }

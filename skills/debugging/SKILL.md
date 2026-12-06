@@ -11,17 +11,16 @@ Start with the reported failure, existing code and logs, and the smallest safe r
 ## Working loop
 
 1. Identify the actual launcher, runtime, inputs and expected behavior. Inspect existing tests and logs before adding instrumentation.
-2. Use [Fix Root Causes](skill://principle-fix-root-causes) to trace the symptom. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
+2. Trace the trigger through the first violated invariant to the symptom, and identify the decision that owns it. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
 3. When the mechanism is still uncertain, run the smallest relevant experiment. Batch independent reads; serialize debuggee mutations. Re-observe process identity and stopped/running state before debugger actions.
-4. When authorized to fix, use [Fix a bug test-first](skill://test-first-bug-fix) for a focused before/after proof where feasible. If local before/after evidence is not feasible, report the limit and verify what can be observed.
+4. When authorized to fix, use [root cause confirmation and a reproduction-locked fix](references/methodology/06-fix.md) for focused before/after proof where feasible. If local before/after evidence is not feasible, report the limit and verify what can be observed.
 5. Remove only owned instrumentation and resources. Report observed evidence, remaining uncertainty and anything that could not be verified. Stop when the requested outcome and checks hold.
 
 Keep a record of temporary files, processes, ports, scoped environment overrides and instrumentation before creating them; preserve requested evidence and verify cleanup. Ordinary code/log inspection and incidental CLI timing probes do not require a separate debug bootstrap, journal file, debugger, specialist tool or phase-reference read.
 
 ### Test the premise before trying another fix
 
-When two different fixes fail the same check and rely on the same premise, stop before the next dependent patch and read [principle-attack-the-premise](skill://principle-attack-the-premise). This also applies when the second failure arrives on a later turn or in a worker's evidence.
-
+When two different fixes fail the same check and rely on the same premise, stop before the next dependent patch and read [the failed-premise procedure](references/methodology/failed-premise.md). This also applies when the second failure arrives on a later turn or in a worker's evidence.
 
 ### Diagnose a recorded trace
 
@@ -29,7 +28,7 @@ For an existing profile, heap snapshot or spindump, use [recorded trace forensic
 
 ### Diagnose a performance issue, measure a change, or audit a claim
 
-Use [Perf issue](skill://superstack/references/perf-issue.md) to diagnose a reported slowdown on the real path and verify a fix when requested. Use [Hillclimb](skill://superstack/references/hillclimb.md) for sustained, authorized iteration against one metric. For an authorized baseline, before/after measurement, or comparative verdict alone, use the [benchmark checklist](skill://benchmark-checklist). For an existing claim, follow the read-only audit route in [Justify measurements](skill://principle-justify-measurements).
+Use [Perf issue](skill://superstack/references/perf-issue.md) to diagnose a reported slowdown on the real path and verify a fix when requested. Use [Hillclimb](skill://superstack/references/hillclimb.md) for sustained, authorized iteration against one metric. For an authorized baseline, before/after measurement, or comparative verdict alone, use the [benchmark checklist](references/methodology/benchmark-checklist.md). For an existing claim, use the same checklist to assess the recorded evidence without running anything unless authorized.
 
 ## Load references only when needed
 

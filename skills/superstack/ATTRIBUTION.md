@@ -18,12 +18,12 @@ The playbook files are in the [pinned `poteto-mode/playbooks` directory](https:/
 | `recall/SKILL.md` | `recall` prior-work reconstruction with scoped native archive and shared records. |
 | `run-parallel-work-batch/SKILL.md` with `run-parallel-work-batch/references/native-dispatch.md` | `swarm`: framing, one fan-out, partitions and races, and one evidence-backed report. OMP supplies dispatch, role and model selection, and lifecycle. |
 | The separate prose and handoff skills in the catalog | `unslop`, `technical-writing`, `bro`, `ketchup`, and `show-me-your-work` (initially combined in a Superstack reference). |
-| `superstack/references/skill-authoring.md` | The Authoring a skill playbook and `automate-me`. |
+| `skill-authoring/SKILL.md` | The Authoring a skill playbook and `automate-me`; separately invocable in Superkit. |
 | `create-verification-skill/SKILL.md`, `maintain-verification-skill/SKILL.md` | The named upstream live verification skills, with their respective creation and maintenance phases. |
 | `create-formal-verification-skill/SKILL.md`, `maintain-formal-verification-skill/SKILL.md` | The named upstream formal verification skills, with their respective creation and maintenance phases. |
 | `superstack/references/formal-check.md` | Shared property-checking technique for the formal verification skills and the checking portion of `statechart`. |
 | `superstack/references/pr-verification.md` | The Shipping and Babysit playbooks: contiguous verified stack, current-input proof, and evidence-based review thread triage. |
-| `debugging/references/trace-forensics.md` | The Trace forensics playbook: reduce a recorded artifact, follow the diagnostic signal, and bind it to the captured source. |
+| `trace-forensics/SKILL.md` | The Trace forensics playbook: reduce a recorded artifact, follow the diagnostic signal, and bind it to the captured source. Separately invocable in Superkit. |
 | `benchmark-checklist/SKILL.md`, `principle-justify-measurements/SKILL.md` | `benchmark-checklist` and `principle-explain-the-number`. |
 | `superstack/references/perf-issue.md`, `superstack/references/hillclimb.md` | The Perf issue and Hillclimb execution playbooks; both use the standalone checklist as their measurement gate. |
 | `review-work/references/change-risk.md` | `blast-radius`, `interrogate`. |
@@ -32,7 +32,7 @@ The playbook files are in the [pinned `poteto-mode/playbooks` directory](https:/
 | `correct/SKILL.md` | `correct`, `principle-encode-lessons-in-structure`. |
 | `principle-subtract-before-you-add/SKILL.md` | `principle-subtract-before-you-add`, applied before any code change rather than reserved for cleanup. |
 | `principle-migrate-callers-then-delete-legacy-apis/SKILL.md` | The same-named upstream principle and the internal cutover portion of the Refactoring playbook. |
-| `refactor/SKILL.md`, `remove-ai-slops/SKILL.md` | `no-comments`, `principle-minimize-reader-load`. See also the pinned [build and cleanup guide](https://github.com/backnotprop/pstack/blob/c81f1bf680803f9e3f0cade6adb62593f43fb61f/docs/guide/05-build-and-clean.md). |
+| `refactor/SKILL.md` | The eight steps of [pstack Refactoring at `c3fd8951`](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/poteto-mode/playbooks/refactoring.md). |
 | `review-session-for-skill-improvements/SKILL.md` | pstack `reflect`: active-session lessons and proposed skill edits. `reflection/SKILL.md` is the distinct native Mnemopi workflow; it shares the durable-evidence triage, not the `reflect` invocation. |
 
 The guidance is rewritten for OMP's skills, permissions, and workflow ownership. It does not redistribute upstream scripts, agents, model setup, or external service integrations. Existing Superkit skills retain their own attribution and licenses.
@@ -54,10 +54,12 @@ Superstack entry point, the catalog, and OMP's native configuration respectively
 For each port, look up `<original-id>/SKILL.md` at the current revision. The current upstream
 [MIT license](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/LICENSE)
 is reproduced in [LICENSE.md](LICENSE.md). The new skills use OMP for role selection, permissions,
-and execution. This does not install or ship pstack's Cursor agent configuration, autonomous
+and execution. [`unslop`](../unslop/SKILL.md) and its [implicit-invocation metadata](../unslop/agents/openai.yaml) ship unchanged from the pinned upstream directory. In OMP, both `/unslop` and `/skill:unslop` are explicit prose workflows and grant no tools or goal ownership. This does not install or ship pstack's Cursor agent configuration, autonomous
 PR runtime, or Statechart renderer and checker toolchains.
 
-[Moonshot](references/moonshot.md) draws on the fixed North Star and evidence-led execution of [Likely7/Moonshot-skill at `a5f6d56`](https://github.com/Likely7/Moonshot-skill/blob/a5f6d5612632a0c44af8dd2509ff695431b5a67d/skills/moonshot/SKILL.md) (Copyright © 2026 Likely7, [MIT](https://github.com/Likely7/Moonshot-skill/blob/a5f6d5612632a0c44af8dd2509ff695431b5a67d/LICENSE)). Superstack does not import its required review rounds, project archive, or checkpoint scheme.
+### Moonshot
+
+The standalone [Moonshot skill](../moonshot/SKILL.md) adapts [Henry2012/Moonshot Engineering at `d45569b`](https://github.com/Henry2012/moonshot-engineering-skill/blob/d45569b31fc9b25c3630260e016fefc62fe5d748/skills/moonshot-engineering/SKILL.md). Its [MIT license](../moonshot/LICENSE.md) is reproduced with the skill. Superkit keeps the `moonshot` ID and routes only the four explicitly requested engineering modes. The native [`moonshot-task` worker](../../agents/moonshot-task.md) adapts those modes to bounded delegated work; OMP still owns permissions, task dispatch, and model selection. This replaces the earlier adaptation of [Likely7/Moonshot-skill at `a5f6d56`](https://github.com/Likely7/Moonshot-skill/blob/a5f6d5612632a0c44af8dd2509ff695431b5a67d/skills/moonshot/SKILL.md).
 
 ### Authority and host differences
 
@@ -65,6 +67,8 @@ The ports preserve the decision and evidence requirements, not pstack's authoriz
 
 | Area | Intentional OMP difference |
 |---|---|
+| pstack-derived skill access | Unlike upstream's explicit-only metadata, Superkit admits the skills in its pstack catalog only while Superstack is active on the main branch or for a turn explicitly using its keyword. This gates OMP's command catalog, direct invocation, and reads; it does not change OS file permissions or remove copies already delivered to a conversation. |
+| `refactor` | Invocation authorizes no extra access. Use OMP's permitted native delegation and configured roles, models, and reasoning levels; pstack's default worker model is not imposed. Do not change settings, install a worker, or bypass a denied delegation. Preserve unrelated work. Rebase, commit, push, or publish a PR only when that action is authorized; otherwise return the verified change and delivery order without those effects. |
 | Arena via `architect`, `figure-it-out`, or `blast-radius` | Preserve independent candidates and cross-judging for large or contested designs and wide impact reviews. Use permitted native runners and a verified different-vendor judge, not Cursor's model slugs or cloud agents. If a required phase cannot run, disclose it; provisional local evidence is not a cross-judged result. A design or review does not authorize product edits, extra spend, or transfer of private inputs. |
 | Perf issue and Hillclimb | Use the real authorized consumer, native delegation when permitted and an owned local decision log. Measuring does not authorize edits. Do not assume permission for paid runs, fixed external models, unattended continuation, commits or PR publication. Withhold the affected verdict when a required trace or gate cannot run. |
 | Live and formal verification skills | Write only the authorized project verification files; a one-off check does not authorize creating or installing a skill. Use trusted, already available tools within authorized execution scope. Do not install a verifier, run against a shared or live target, fix the product, or publish a maintenance PR without separate authority for that action. Return a draft or mark coverage blocked when the proof cannot run. |

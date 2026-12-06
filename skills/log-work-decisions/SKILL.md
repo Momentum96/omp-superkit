@@ -21,7 +21,7 @@ The TSV has six columns, in this order. One record is one physical line.
 | `evidence` | A pointer that can be checked: a commit, PR, `file:line`, artifact, screenshot, or archive session and turn. Not a transcript or paragraph. |
 | `result` | Observed outcome or current predicate state, such as `open`, `reverted`, or `INCONCLUSIVE`. |
 
-Log material forks, verified checkpoints, pivots or reverts, blockers, and changed gates. For a loop, log each iteration. Skip routine tool calls. Prefer evidence produced by committed, repeatable checks over hand-made one-offs. Explain the reason in ordinary words, not only a principle name. Use [remove AI writing filler](../remove-ai-writing-filler/SKILL.md) for the prose. Append only: supersede a bad entry with a new one that names the old row by timestamp and, if needed, row number. Never silently rewrite the trail.
+Log material forks, verified checkpoints, pivots or reverts, blockers, and changed gates. For a loop, log each iteration. Skip routine tool calls. Prefer evidence produced by committed, repeatable checks over hand-made one-offs. Explain the reason in ordinary words, not only a principle name. Use [Unslop](../unslop/SKILL.md) for the prose. Append only: supersede a bad entry with a new one that names the old row by timestamp and, if needed, row number. Never silently rewrite the trail.
 
 ## Mark run boundaries
 

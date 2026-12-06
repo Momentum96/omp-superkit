@@ -11,7 +11,7 @@
  * pinned native tool mechanics and unsupported-model guidance remain intact.
  * Invoke /super <task> or the specialised /super-* commands.
  * Additional commands: /web-browser, /debugging, /review-work, /eval-integrity,
- * /visual-qa, /visualize, /frontend, /data-scientist, /remove-ai-slops,
+ * /visual-qa, /visualize, /frontend, /data-scientist, /unslop,
  * /reflection and /refactor. These do not implicitly arm SUPER.
  * All models share one compact SUPER policy; provider hooks refresh stale
  * policy blocks without changing model-specific working profiles.
@@ -38,7 +38,7 @@ import { requestModelId } from "./src/request/request-tools";
 import type { PresetModel, PresetOptions } from "./src/request/presets";
 import { adaptPrewalkNotice, registerPrewalk } from "./src/workflows/prewalk";
 import type { PrewalkApi } from "./src/workflows/prewalk";
-import { registerSuper, superDirective } from "./src/workflows/super";
+import { admittedShippedSkill, registerSuper, superDirective } from "./src/workflows/super";
 import type { SuperApi, SuperContext } from "./src/workflows/super";
 import { registerSuperstackKeyword } from "./src/workflows/superstack-keyword";
 import { registerUpdateCheck, type UpdateCheckApi } from "./src/update-check";
@@ -135,9 +135,9 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
 When the user specifies a TODO order, including expressly requiring a document's order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize within it, and do not start, delegate, or verify later items before it is complete. If that item is blocked, report what would unblock it without advancing.
 
 Reading a numbered handoff or creating your own TODO order does not by itself fix the execution order. Preserve real dependencies and scope restrictions. If the user allows skipping blocked items, or the order was your own, leave the blocked item open and continue the next authorized independent item.`);
-    if (ctx.agent.kind === "main" && !pi.getFlag("omo-ulw-workflows-disabled")) {
+    if (ctx.agent.kind === "main" && !pi.getFlag("omo-ulw-workflows-disabled") && admittedShippedSkill(pi, ctx, "moonshot")) {
       result.blocks.splice(2, 0, `# Automatic Moonshot
-Even outside Superstack, when the user's task is to deliver a step-change improvement with an observable success criterion and the approach is open, read \`skill://superstack/references/moonshot.md\` and follow it for that task. No keyword is needed. An explicit workflow or opt-out takes precedence. Do not select Moonshot automatically for advice, plans, ordinary fixes, or just because work is large or difficult. Judge the requested outcome, not quoted examples, tool output, or continuation notices.
+Even outside Superstack, read \`skill://moonshot\` when the user explicitly requests a Moonshot Engineering mode: an order-of-magnitude performance gain, radical codebase reduction without breaking behavior, turning historical bug fixes into property tests, or proving or falsifying implicit invariants. No keyword is needed. An explicit workflow or opt-out takes precedence. Do not infer this from routine fixes, ordinary refactors or reviews, task size, quoted examples, tool output, or continuation notices. A plan or audit does not authorize implementation.
 
 Selecting this playbook changes only how you do the authorized task. It does not enable Superstack, create a SUPER goal, resume paused work, or authorize background execution.`);
     }

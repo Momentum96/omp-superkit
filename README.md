@@ -24,20 +24,22 @@ With an active goal, an agent cannot pause it or wait on a question just because
 
 - Use `/super Fix the duplicate notification and verify the retry path` when you want SUPER's goal and continuation behavior without enabling Superstack's general workflow routing.
 - Use `/superstack Why does a retry send two notifications? Don't edit anything.` when you want Superkit to choose how to investigate. It should explain the cause without editing. Follow with `Now fix it and verify that a retry sends only one notification.` to authorize the fix and its check without repeating `/superstack`.
-- Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/superstack/references/moonshot.md). Superstack does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
+- Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/moonshot/SKILL.md). The agent does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
 - For a compound task, try `Add the setting to the preferences screen, then check it at a narrow viewport.` in Superstack mode. It selects both implementation and visual verification; you don't need to name the skills.
 
-Moonshot can also be selected without `/superstack` when you ask the main agent to deliver a step-change improvement with an observable target and leave the approach open. Asking for advice, a plan, or an ordinary fix does not trigger it. This selects a method for the task, not a session mode or a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
+Invoke `/skill:moonshot <task>` to use Moonshot Engineering without enabling Superstack. The main agent can also select it when you explicitly ask for one of its four modes: order-of-magnitude performance, radical code reduction without behavior loss, bug history to property tests, or proof or falsification of implicit invariants. A plan or audit does not authorize implementation. Neither route creates a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
 
 `/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
+
+The [pstack-derived skills](skills/superstack/references/pstack-catalog.md), including `refactor`, `skill-authoring`, and `trace-forensics`, require Superstack. While it is off, OMP omits them from the command list and refuses their direct commands and skill reads. `/superstack`, SUPER, and independent skills such as `moonshot` are unaffected. This is an OMP access rule, not an OS filesystem sandbox.
 
 For a single turn, use the magic keyword `superstack` inside your prompt, for example `super superstack orchestrate <task>` or `Fix this using superstack`. Superkit highlights it in the OMP terminal composer and honors `magicKeywords.enabled`. The keyword does not make Superstack persistent, change the built-in keywords or take over an explicitly selected workflow. Use backticks to mention it without activating it.
 
 [Superstack](skills/superstack/SKILL.md) adds one command, not a family of subcommands. It doesn't set up external bots, scheduled routines, or tunnels, and enabling it doesn't authorize tool installs, commits, PRs, deployments, or spending.
 
-### Moonshot explorer
+### Moonshot Engineering worker
 
-Superstack's [Moonshot playbook](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work) can assign a separate [`moonshot-task` agent](agents/moonshot-task.md) a higher target without changing the main goal. For example: `Keep working on faster cold starts. Give moonshot-task the stretch target of eliminating runtime shader translation before the first correct frame with the same cold-cache workload. Leave the method open.` The explorer can build and run experiments in its assigned scope using the tools OMP permits; the lead decides what to adopt and verifies it.
+The [Moonshot skill](skills/moonshot/SKILL.md#delegate-a-bounded-slice) can assign a separate [`moonshot-task` agent](agents/moonshot-task.md) a bounded part of any mode. For example: `Have moonshot-task group the export bugs from the last six months into root-cause classes and propose executable properties. Do not edit the product.` The worker returns mode-specific evidence; the lead decides what to adopt and verifies the integrated result.
 
 The agent defaults to OMP's **SLOW** role (`@slow`). **GPT‑6.2 Astra** is recommended when available: choose it for SLOW in `/model`'s Roles view, or use `--slow` with your provider's exact model selector for one run. No model or provider is hardcoded. `moonshot-task` is a native `task` agent, not a slash command.
 
@@ -70,7 +72,7 @@ Other entry points:
 - **Sessions and memory:** `/reflection`
 - **pstack work skills:** `/superstack` routes to the individual work skills and principles in the [pstack catalog](skills/superstack/references/pstack-catalog.md). It remains the mode entry point.
 
-Bundled skills are not advertised in the startup prompt. Use `/superstack` to opt in to routing or open a skill through its existing command, `/skill:<id>`, or an on-demand `skill://<id>` read. This does not change the visibility of skills installed separately. See [skills/](skills/) for individual instructions. OMP session history and recaps use native Eval `archive` (`help://eval/archive`).
+Bundled skills are not advertised in the startup prompt. Use an admitted skill’s existing command, `/skill:<id>`, or an on-demand `skill://<id>` read. Turn on `/superstack` first for skills in the [pstack-derived catalog](skills/superstack/references/pstack-catalog.md). This does not change the visibility of skills installed separately. See [skills/](skills/) for individual instructions. OMP session history and recaps use native Eval `archive` (`help://eval/archive`).
 
 ## Prompts and code mode
 

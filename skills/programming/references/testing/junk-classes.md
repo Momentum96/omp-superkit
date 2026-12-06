@@ -1,6 +1,6 @@
 # Junk classes, retention bar, marks
 
-One table for three jobs: writing a test (`programming`), cleaning a branch (`remove-ai-slops`), and auditing a suite. A test that matches a class below is junk unless the retention bar keeps it. The gate reviewer applies the same table; a test that would be deleted in review is a test not to write.
+One table for three jobs: writing a test, cleaning scoped changes, and auditing a suite. A test that matches a class below is junk unless the retention bar keeps it. The gate reviewer applies the same table; a test that would be deleted in review is a test not to write.
 
 ## Marks (one per test declaration; one per row when table rows differ)
 

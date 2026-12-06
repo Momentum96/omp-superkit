@@ -18,7 +18,7 @@ Confirm the documented baseline reaches usable readiness before writing launch s
 
 ## 2. Write the verifier
 
-Follow the [skill drafting contract](../superstack/references/skill-authoring.md#draft-and-validate). Use `name: verify-<app>` and a description naming the app, surface and trigger. Write only to the authorized host-supported project skill location or the requested draft location; reuse the project's established convention when supported. Use the project's actual commands and selectors, not placeholders:
+Follow the [skill drafting contract](../skill-authoring/SKILL.md#draft-and-validate). Use `name: verify-<app>` and a description naming the app, surface and trigger. Write only to the authorized host-supported project skill location or the requested draft location; reuse the project's established convention when supported. Use the project's actual commands and selectors, not placeholders:
 
 - **Launch:** state the exact start command and readiness signal. Reach usable state from empty, isolated data, including migrations and seed data. For a short-lived CLI or TUI, prepare once as needed, then start each drive in its own isolated session.
 - **Doctor:** a read-only check for the intended build, instance ownership and usable prerequisites, not just a responding port.

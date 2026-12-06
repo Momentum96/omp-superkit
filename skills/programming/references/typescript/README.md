@@ -5,7 +5,7 @@ Modern TypeScript. Type-strict, stack-first, async-correct.
 
 ## Philosophy
 
-For model and signature decisions, follow [Type System Discipline](skill://principle-type-system-discipline). The rules below give its TypeScript implementation.
+For model and signature decisions, follow [Boundaries and types](../implementation-decisions.md#boundaries-and-types). The rules below give its TypeScript implementation.
 
 ## Hard rules
 

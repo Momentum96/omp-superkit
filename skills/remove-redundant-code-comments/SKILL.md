@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Remove redundant code comments
 
-This is a comment-first review with a second pass on code that needs the comment to make sense. It is not [remove-ai-slops](skill://remove-ai-slops), which covers broader behavior-preserving cleanup and can keep useful explanations of intentional code.
+This is a comment-first review with a second pass on code that needs the comment to make sense. Use [refactor](skill://refactor) for broader behavior-preserving code cleanup.
 
 1. **Fix the scope.** Use the caller's files or diff. Otherwise use the actual base (default to `main` when no other base is established) and review the current change against it, including relevant working-tree edits. Do not sweep unchanged files or undo someone else's edits.
 2. **Get a fresh review.** Give an appropriate native review worker the full [comment reviewer brief](references/comment-sicko.md) and the scope. Request exact proposed removals and problem symbols, not application edits. Accept a comment-only patch from a worker only in a permitted owned scratch output. When delegation is unavailable, run the same review as a separate pass yourself.

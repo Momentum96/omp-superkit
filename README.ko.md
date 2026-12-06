@@ -24,18 +24,22 @@ omp -e ./omp-superkit
 
 - `/super 중복 알림을 고치고 재시도 경로를 검증해`는 SUPER의 목표와 자동 이어가기 기능을 사용하되, 워크플로는 자동으로 선택하지 않습니다.
 - `/superstack 재시도하면 왜 알림이 두 번 가? 수정하지 마.`는 조사 방법을 Superkit에 맡깁니다. 파일을 수정하지 않고 원인을 설명합니다. 이어서 `그럼 고치고, 재시도해도 알림이 한 번만 가는지 확인해.`라고 하면 `/superstack`을 다시 입력하지 않아도 수정과 검증을 요청할 수 있습니다.
-- `/superstack 문샷: 기존 기능과 작업 부하를 유지하면서 콜드 스타트를 40초에서 4초로 줄여.`는 [높은 목표를 실제로 추진](skills/superstack/references/moonshot.md)합니다. 결과에 따라 방법을 바꾸고, 목표를 입증하거나 실제 한계에 도달하면 멈춥니다.
+- `/superstack 문샷: 기존 기능과 작업 부하를 유지하면서 콜드 스타트를 40초에서 4초로 줄여.`는 [높은 목표를 실제로 추진](skills/moonshot/SKILL.md)합니다. 결과에 따라 방법을 바꾸고, 목표를 입증하거나 실제 한계에 도달하면 멈춥니다.
 - 여러 작업을 한 번에 맡기려면 Superstack 모드에서 `설정 화면에 옵션을 추가하고 좁은 화면에서도 확인해.`라고 해 보세요. 스킬 이름을 지정하지 않아도 구현과 화면 검증에 필요한 절차를 각각 선택합니다.
 
+`/skill:moonshot <작업>`으로 Superstack 없이 Moonshot Engineering을 실행할 수 있습니다. 자릿수가 달라지는 성능 개선, 동작을 보존하는 대규모 코드 축소, 버그 이력의 속성 테스트 전환, 숨은 불변조건의 증명·반증 중 하나를 명시적으로 요청하면 메인 에이전트가 자동으로 선택할 수도 있습니다. 계획이나 감사 요청이 구현을 허용하지는 않습니다. 어느 경로도 네이티브 목표를 만들지 않으며, `--omo-ulw-workflows-disabled`는 자동 선택만 끕니다.
+
 `/superstack`만 입력하면 작업을 시작하지 않고 모드만 켭니다. `/superstack <작업>`, 맨 앞의 `superstack <작업>`, OMP의 `/skill:superstack <작업>`으로 모드를 켜면서 작업을 요청할 수 있습니다. 모드는 현재 세션 브랜치의 후속 요청에 계속 적용되며, 대화가 압축되거나 해당 브랜치를 다시 열어도 유지됩니다. 새 세션이나 하위 작업자에게는 물려주지 않습니다. 끄려면 `off`만 인자로 전달하는 `/superstack off`를 사용하세요. SUPER를 끄거나 기존 목표의 일시정지 상태를 변경하지 않습니다.
+
+`refactor`, `skill-authoring`, `trace-forensics`를 포함한 [pstack 계열 스킬](skills/superstack/references/pstack-catalog.md)은 Superstack이 필요합니다. 꺼져 있으면 OMP 명령 목록에 나오지 않고, 직접 호출하거나 스킬을 읽을 수도 없습니다. `/superstack`, SUPER, `moonshot`처럼 독립적인 스킬은 그대로입니다. 이 제한은 OMP에 적용되며 OS 파일 권한을 바꾸지는 않습니다.
 
 한 턴에만 적용하려면 `super superstack orchestrate <작업>`처럼 요청 문장 안에 매직 키워드 `superstack`을 독립된 단어로 넣으세요. OMP 터미널 입력창에서 강조 표시되며 `magicKeywords.enabled` 설정을 따릅니다. 모드를 계속 켜 두거나 OMP 기본 키워드를 바꾸거나 명시적으로 지정한 워크플로를 덮어쓰지 않습니다. 활성화 없이 언급하려면 백틱으로 감싸세요.
 
 [Superstack](skills/superstack/SKILL.md)은 명령 하나만 추가하며, 하위 명령을 따로 늘리지 않습니다. 외부 봇·예약 작업·터널을 자동으로 설정하지 않으며, 모드를 켠다고 도구 설치·커밋·PR 생성·배포·비용 지출이 허용되는 것도 아닙니다.
 
-### 문샷 탐색 에이전트
+### Moonshot Engineering 작업자
 
-[Moonshot 절차](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work)는 본선 목표를 바꾸지 않고 별도 [`moonshot-task` 작업자](agents/moonshot-task.md)에게 더 높은 목표를 줄 수 있습니다. 예: `콜드 스타트 개선은 계속해. moonshot-task에는 같은 콜드 캐시 작업 부하에서 첫 정상 프레임 전 런타임 셰이더 번역을 없애라는 목표를 줘. 방법은 정해주지 마.` 탐색자는 맡은 범위에서 OMP가 허용하는 도구로 실험을 구현하고 실행할 수 있습니다. 메인이 채택 여부를 결정하고 검증합니다.
+[Moonshot 스킬](skills/moonshot/SKILL.md#delegate-a-bounded-slice)은 네 가지 모드 중 하나에서 범위가 명확한 일을 별도 [`moonshot-task` 작업자](agents/moonshot-task.md)에게 맡길 수 있습니다. 예: `moonshot-task에게 최근 6개월간의 내보내기 버그를 원인별로 묶고 실행 가능한 속성을 제안하게 해줘. 제품 코드는 수정하지 마.` 작업자는 해당 모드에 맞는 증거를 반환하고, 메인이 채택 여부와 통합 결과를 검증합니다.
 
 기본값은 OMP의 **SLOW** 역할(`@slow`)입니다. 사용 가능하면 **GPT‑6.2 Astra**를 추천합니다. `/model`의 Roles에서 SLOW에 지정하거나, 한 번만 쓰려면 `--slow`에 사용 중인 제공자의 정확한 모델 선택자를 지정하세요. `moonshot-task`는 별도 슬래시 명령이 아니라 네이티브 `task` 에이전트입니다.
 
@@ -68,7 +72,7 @@ TUI에서 SUPER 목표의 턴이 미완료 TODO를 남기고 끝났는데 OMP가
 - **세션·메모리:** `/reflection`
 - **pstack 작업 스킬:** 기존 `/superstack`이 [pstack 작업 스킬과 판단 원칙](skills/superstack/references/pstack-catalog.md) 중 필요한 것만 연결합니다. 별도 pstack 모드는 없습니다.
 
-시작 프롬프트에는 번들 스킬을 표시하지 않습니다. `/superstack`으로 작업별 스킬 선택을 켜거나, 기존 명령이나 `/skill:<id>`로 스킬을 호출할 수 있습니다. 필요할 때 `skill://<id>`로 직접 읽는 것도 가능합니다. 별도로 설치한 스킬의 노출 설정은 바꾸지 않습니다. 상세 지침은 [skills/](skills/)에 있습니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
+시작 프롬프트에는 번들 스킬을 표시하지 않습니다. 사용 가능한 스킬은 기존 명령 또는 `/skill:<id>`로 호출하거나 `skill://<id>`로 읽을 수 있습니다. [pstack 파생 목록](skills/superstack/references/pstack-catalog.md)의 스킬은 먼저 `/superstack`을 켜야 합니다. 별도로 설치한 스킬의 노출 설정은 바꾸지 않습니다. 상세 지침은 [skills/](skills/)에 있습니다. OMP 세션 기록과 요약은 네이티브 Eval `archive`(`help://eval/archive`)로 확인합니다.
 
 ## 프롬프트와 코드모드
 

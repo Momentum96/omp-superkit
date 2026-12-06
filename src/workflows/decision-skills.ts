@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { messageText, nativeSkillDetails, nativeSkillInvocation, sameSkillPath } from "./native-skill";
-import type { SuperApi } from "./super";
+import type { SuperApi, SuperContext } from "./super";
 
 const preEditSkill = "principle-subtract-before-you-add";
+const nativePreEdit = `skill://${preEditSkill}`;
+const ordinaryPreEdit = "programming/references/pre-edit.md";
 const decisionRoutes = {
   "principle-attack-the-premise": "After two different fixes or test changes relying on the same premise fail the same check, before choosing another change that relies on it. Repeating a command or hitting unrelated failures does not count.",
   "correct": "Before choosing how to prevent a mistake from recurring when the user asks for prevention or evidence shows the same mistake repeated. A single ordinary correction, without a prevention request, does not count.",
@@ -16,25 +19,38 @@ const preEditTag = "<omp-pre-edit-procedure>";
 const readers = new Set(["read", "bash", "eval"]);
 const editors = new Set(["write", "edit", "apply_patch", "ast_edit"]);
 
-export function registerDecisionSkills(pi: SuperApi, skillRoot: string, skillBody: (name: string) => string): void {
+export function registerDecisionSkills(pi: SuperApi, skillRoot: string, skillBody: (name: string) => string,
+  locked: (ctx: SuperContext, name: string) => boolean): void {
   const admitted = (commands: ReturnType<SuperApi["getCommands"]>, name: string) =>
     commands.some(command => command.source === "skill" && command.name === `skill:${name}` &&
       sameSkillPath(command.path, join(skillRoot, name, "SKILL.md")));
+  const ordinaryPreEditFile = join(skillRoot, ordinaryPreEdit);
+  const preEditRoute = (commands: ReturnType<SuperApi["getCommands"]>, ctx: SuperContext) => {
+    if (admitted(commands, preEditSkill)) return nativePreEdit;
+    if (admitted(commands, "programming")) return `skill://${ordinaryPreEdit}`;
+    // With only the gated skill selected, the independent reference still has a file path.
+    if (locked(ctx, preEditSkill)) return ordinaryPreEditFile;
+  };
   const needsEditDelivery = () => {
     const tools = pi.getActiveTools();
     return !tools.some(name => readers.has(name)) && tools.some(name => editors.has(name));
   };
 
-  pi.on("before_agent_start", event => {
+  pi.on("before_agent_start", (event, ctx) => {
     const blocks = event.systemPrompt.filter(block => !block.startsWith(`<${decisionSkillTag}>`));
     const commands = pi.getCommands();
     const routes = Object.entries(decisionRoutes).flatMap(([path, condition]) => {
-      const [name] = path.split("/", 1);
-      if (!admitted(commands, name)) return [];
-      if (path === preEditSkill && needsEditDelivery()) {
+      if (path !== preEditSkill) {
+        const [name] = path.split("/", 1);
+        return admitted(commands, name) ? [`- skill://${path}: ${condition}`] : [];
+      }
+      const route = preEditRoute(commands, ctx);
+      if (!route) return [];
+      if (needsEditDelivery()) {
         return [`- Pre-edit procedure: ${condition} With no reader available, the first direct edit call returns the procedure without changing any file; apply it before deciding what edit to submit.`];
       }
-      return [`- skill://${path}: ${condition}`];
+      if (route !== nativePreEdit && !pi.getActiveTools().some(name => editors.has(name) || name === "bash" || name === "eval")) return [];
+      return [`- ${route}: ${condition}`];
     });
     if (routes.length) {
       blocks.push(`<${decisionSkillTag}>
@@ -48,26 +64,43 @@ In the final user-facing reply or handoff, put each applied principle's exact ID
   });
 
   let delivered = false;
-  const procedure = () => `${preEditTag}\n${skillBody(preEditSkill)}\n</omp-pre-edit-procedure>`;
-  pi.on("context", event => {
+  const preEditBody = (route: string) => route === nativePreEdit
+    ? skillBody(preEditSkill) : readFileSync(ordinaryPreEditFile, "utf8").trim();
+  const procedure = (body: string) => `${preEditTag}\n${body}\n</omp-pre-edit-procedure>`;
+  const directEditRoute = (ctx: SuperContext) => {
+    if (!pi.getActiveTools().some(name => editors.has(name))) return;
+    const route = preEditRoute(pi.getCommands(), ctx);
+    // Native ON with a reader already has its own decision route. The ordinary
+    // route checks delivery so a denied read cannot count as preparation.
+    if (route !== nativePreEdit || needsEditDelivery()) return route;
+  };
+  pi.on("context", (event, ctx) => {
     delivered = false;
-    if (!needsEditDelivery() || !admitted(pi.getCommands(), preEditSkill)) return;
+    const route = directEditRoute(ctx);
+    if (!route) return;
     // Only a procedure delivered to the model counts. Parallel edits in the
     // first assistant batch must all be blocked before any write takes effect.
     const request = event.messages.findLastIndex(message =>
       (message.role === "user" && message.attribution !== "agent" && message.synthetic !== true) || nativeSkillDetails(message));
-    delivered = event.messages.slice(request + 1).some(message =>
-      message.role === "toolResult" && message.isError === true && typeof message.toolName === "string" &&
-      editors.has(message.toolName) && messageText(message).includes(procedure()));
+    const body = preEditBody(route);
+    delivered = event.messages.slice(request + 1).some(message => {
+      if (message.role !== "toolResult" || typeof message.toolName !== "string") return false;
+      const text = messageText(message);
+      if (message.isError === true) return editors.has(message.toolName) && text.includes(procedure(body));
+      return route !== nativePreEdit && readers.has(message.toolName) && text.includes(body);
+    });
+    if (route !== nativePreEdit) return;
     const invocation = event.messages[request];
     const details = invocation && nativeSkillDetails(invocation);
     if (details?.name === preEditSkill && sameSkillPath(details.path, join(skillRoot, preEditSkill, "SKILL.md"))) {
-      delivered ||= nativeSkillInvocation(messageText(invocation))?.body === skillBody(preEditSkill);
+      delivered ||= nativeSkillInvocation(messageText(invocation))?.body === body;
     }
   });
 
-  pi.on("tool_call", event => {
-    if (!editors.has(event.toolName) || delivered || !needsEditDelivery() || !admitted(pi.getCommands(), preEditSkill)) return;
-    return { block: true, reason: `No file was changed. Apply this procedure before deciding what edit to submit.\n${procedure()}` };
+  pi.on("tool_call", (event, ctx) => {
+    if (!editors.has(event.toolName) || delivered) return;
+    const route = directEditRoute(ctx);
+    if (!route) return;
+    return { block: true, reason: `No file was changed. Apply this procedure before deciding what edit to submit.\n${procedure(preEditBody(route))}` };
   });
 }

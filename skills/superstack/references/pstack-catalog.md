@@ -1,10 +1,16 @@
 # Original pstack skills in Superkit
 
-Source: [backnotprop/pstack at `c3fd895`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). The linked names are the Superkit IDs used by `/skill:<id>` and `skill://<id>`. When a name differs, its original pstack ID is shown after it. The bodies are loaded on demand, by explicit invocation or through a matching workflow. See [provenance](../ATTRIBUTION.md#standalone-pstack-catalog) and [authority and host differences](../ATTRIBUTION.md#authority-and-host-differences).
+Source: [backnotprop/pstack at `c3fd895`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). The linked names are the Superkit IDs used by `/skill:<id>` and `skill://<id>` while Superstack is active. Off means these skills are absent from the OMP command catalog and cannot be invoked or read through OMP's skill routes. When a name differs, its original pstack ID is shown after it. See [provenance](../ATTRIBUTION.md#standalone-pstack-catalog) and [authority and host differences](../ATTRIBUTION.md#authority-and-host-differences).
 
 ## Superkit entry points
 
 The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately shipped. Use [Superstack](../SKILL.md) as the workflow entry point, this catalog for help choosing a skill, and the native OMP model and agent controls for setup.
+
+## Standalone ports of pstack playbooks
+
+- [`refactor`](../../refactor/SKILL.md) — Refactoring
+- [`skill-authoring`](../../skill-authoring/SKILL.md) — Authoring a skill
+- [`trace-forensics`](../../trace-forensics/SKILL.md) — Trace forensics
 
 ## Workflow
 
@@ -27,7 +33,7 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 - [`recap-session-video`](../../recap-session-video/SKILL.md) ← pstack `ketchup-video`
 - [`recall`](../../recall/SKILL.md) — reconstruct prior work and check what still holds.
 - [`technical-writing`](../../technical-writing/SKILL.md)
-- [`remove-ai-writing-filler`](../../remove-ai-writing-filler/SKILL.md) ← pstack `unslop`
+- [`unslop`](../../unslop/SKILL.md) — remove AI patterns from prose without changing its meaning or intended tone.
 
 ## Design and implementation
 

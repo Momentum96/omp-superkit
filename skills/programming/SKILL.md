@@ -29,31 +29,31 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 
 ## Before writing: simplify and choose the shape
 
-**Debloat the proposed change, not the branch.** Before editing, apply [principle-subtract-before-you-add](skill://principle-subtract-before-you-add). Report unrelated cleanup instead of editing it. Reuse project tools for repeatable transformations or reproductions instead of writing a script by default.
+**Debloat the proposed change, not the branch.** Apply the host's advertised pre-edit procedure, or read the [ordinary pre-edit procedure](references/pre-edit.md) if no route is advertised. Report unrelated cleanup instead of editing it. Reuse project tools for repeatable transformations or reproductions instead of writing a script by default.
 
 - **Structural search and edits:** Use native `ast_grep` and `ast_edit` with their live schemas. The `$$$` capture is lazy and does not backtrack; reshape the pattern if it must split at a later match. Use LSP for symbol-aware changes, not a structural match that happens to spell the same name.
 - **LSP recovery:** Check server status and the project's existing configuration first. An empty result while indexing or after startup failure is not proof of absence. Verify on a real source file before retrying the original operation. If the server is unavailable, report the gap and use read-only text or AST inspection where safe. Do not invent configuration schemas. Obtain explicit authorization before installing packages or changing user-level settings.
 
-**Compare designs when ownership is at stake.** If a plausible design moves a boundary or changes who owns mutable state, use [Design code architecture](skill://design-code-architecture). If the same workaround keeps recurring, use [Redesign from first principles](skill://principle-redesign-from-first-principles) to compare rather than assume a rewrite. A local function change needs no design document; a plan or comparison does not authorize product edits.
+**Compare designs when ownership is at stake.** If a plausible design moves a boundary or changes who owns mutable state, or the same workaround keeps recurring, read [Compare design ownership](references/implementation-decisions.md#compare-design-ownership). A local function change needs no design document; a plan or comparison does not authorize product edits.
 
 **Implement the rule, not the example.** Derive behavior from the actual input, configuration or state that owns it. Don't special-case a fixture, hardcode a result that should vary, duplicate live policy at a caller, or replace a failure with a success-shaped fallback. A documented protocol constant, supported compatibility branch, or validation at the owning boundary is not a shortcut. When a patch could pass only for the reported sample, use the [smallest discriminating check](references/testing/README.md#check-for-example-only-fixes), not a second test suite.
 
 ## Shared axioms
 
-0. **Fix defects at their owner.** For a bug, use [Fix Root Causes](skill://principle-fix-root-causes) before choosing the patch.
+0. **Fix defects at their owner.** Trace the triggering input through the first incorrect decision and resolve plausible competing causes before choosing a patch. Use [root cause confirmation](../debugging/references/methodology/06-fix.md) when that trace or its proof is unclear.
 1. **Give each design decision one owner.** A module earns its boundary by hiding a format, protocol, storage layout, or policy behind a smaller interface. A change to that decision should touch its owner, not every caller. Remove pass-through layers and split along the decisions the pieces hide, not along arbitrary line counts or execution order.
-2. **Decisions in the core, effects at the edge.** Follow [Validate system boundaries](skill://principle-validate-system-boundaries) when wiring external inputs or adapters. Inject time, randomness, and environment values from the edge; domain code need not depend on the I/O or mock it.
-3. **Use types as proofs.** For signatures and domain types, follow [Type System Discipline](skill://principle-type-system-discipline). For repeated branches enforcing the same invariant, read [Model the Domain](skill://principle-model-the-domain); do not replace clear local logic with a model for its own sake.
+2. **Decisions in the core, effects at the edge.** Read [Boundaries and types](references/implementation-decisions.md#boundaries-and-types) when wiring external inputs or adapters. Inject time, randomness, and environment values from the edge; domain code need not depend on the I/O or mock it.
+3. **Use types as proofs.** Read the same [Boundaries and types](references/implementation-decisions.md#boundaries-and-types) guidance when changing signatures, types or repeated branches enforcing one domain invariant. Do not replace clear local logic with a model for its own sake.
 4. **Make state, failure, and resource lifetimes explicit.** Default to immutable data and treat parameters as inputs. Use typed errors, catch them only where handled or at a top-level boundary, and never swallow them. Release resources by scope; make concurrency structured and cancellable. Configure client timeouts and pool limits.
-5. **Prove the behavior.** Before adding or reshaping a test, use [Test Behavior, Not Implementation](skill://principle-test-behavior-not-implementation) and the [authoring gate](references/testing/README.md#before-writing-the-authoring-gate). For a bug with a cheap executable reproduction, use [Fix a bug test-first](skill://test-first-bug-fix).
+5. **Prove the behavior.** Before adding or reshaping a test, apply the [authoring gate](references/testing/README.md#before-writing-the-authoring-gate) at the real observable boundary. For a bug with a cheap executable reproduction, use a [reproduction-locked fix](../debugging/references/methodology/06-fix.md).
 
 ## Decision skills
 
-Read the full applicable skill at the decision, not all of them upfront:
+Read the applicable procedure at the decision, not all of them upfront. When the host advertises an admitted native route for the same decision, use it instead of rereading an ordinary reference:
 
-- Before choosing a recurrence prevention mechanism, read [correct](skill://correct).
-- Before choosing retry, replay, or resume behavior for a state-changing operation, read [principle-make-operations-idempotent](skill://principle-make-operations-idempotent).
-- Before assigning ownership or serializing concurrent writes to the same target, read [principle-separate-before-serializing-shared-state](skill://principle-separate-before-serializing-shared-state).
+- Before choosing a recurrence prevention mechanism, read [Prevent a recurring mistake](references/implementation-decisions.md#prevent-a-recurring-mistake).
+- Before choosing retry, replay, or resume behavior for a state-changing operation, read [Retry, replay, or resume a write](references/implementation-decisions.md#retry-replay-or-resume-a-write).
+- Before assigning ownership or serializing concurrent writes to the same target, read [Concurrent writers](references/implementation-decisions.md#concurrent-writers).
 - Before editing a public API, stored or wire format, or timing/lifecycle contract whose safety depends on existing consumers, read [blast-radius](skill://review-work/references/change-risk.md). Do not apply it to internal edits with no affected boundary.
 
 ## Code smells
@@ -74,7 +74,7 @@ Use the [code-smell reference](references/code-smells.md) for rationale, measure
 ## After writing: review before claiming done
 
 1. **Measure each changed source file.** Use the language checker if it counts pure lines of code; otherwise use the [size measurement guide](references/code-smells.md#measuring-pure-loc). A passing rule audit without a line count is not a size check.
-2. **Review the diff against the axioms, smells, and applicable diagnostics**, including the [logging rules](references/logging.md) if you touched logging or error handling. Report the checks and any specific exception you carried. If a smell fires or the review finds more than two issues, load `skill://refactor` and apply it within the authorized scope; don't improvise a structural change. Load `skill://remove-ai-slops` for explicitly requested behavior-preserving cleanup of named files or a specified diff, not as an automatic branch-wide pass.
+2. **Review the diff against the axioms, smells, and applicable diagnostics**, including the [logging rules](references/logging.md) if you touched logging or error handling. Report the checks and any specific exception you carried. If an in-scope smell fires, the review finds more than two issues, or the user explicitly requests behavior-preserving cleanup, use the [scoped structural cleanup procedure](references/code-smells.md#scoped-structural-cleanup); do not expand to a branch-wide pass.
 3. **Review changed tests** against the [junk-test classes](references/testing/junk-classes.md). Use the project's test lint gate or the [bundled test check](references/testing/README.md#after-writing-test-your-test). Prove new or reshaped tests catch the intended regression; lint alone cannot do that.
 
 Modified for OMP: the rendered-UI routing adapts [OMO v5.1.83 programming](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/programming/SKILL.md). The compact core and language-reference updates adapt [OMO PR #15043](https://github.com/code-yeongyu/oh-my-openagent/pull/15043) at [`bebc53af`](https://github.com/code-yeongyu/oh-my-openagent/blob/bebc53af3b2d6b988a995f25789f61c92490a36a/packages/shared-skills/skills/programming/SKILL.md). The upstream [Sustainable Use License 1.0 terms](../browser/LICENSE.md) are included in this distribution.

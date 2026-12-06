@@ -19,6 +19,29 @@ declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {
   export function magicKeywordRanges(text: string, words: readonly string[]): readonly { readonly from: number; readonly to: number }[];
 }
 
+declare module "@oh-my-pi/pi-coding-agent/tools/path-utils" {
+  export function expandPath(path: string): string;
+  export function resolveReadPath(path: string, cwd: string): Promise<string>;
+  export function splitPathAndSelPreferringLiteral(path: string, cwd: string): Promise<{ readonly path: string }>;
+  export function splitMixedUrlPathList(path: string, cwd: string, isUrl: (part: string) => boolean): Promise<string[] | null>;
+  export function splitDelimitedPathEntry(path: string, cwd: string, options?: {
+    readonly routedUrlPredicate?: (part: string) => boolean;
+  }): Promise<string[] | null>;
+}
+
+declare module "@oh-my-pi/pi-coding-agent/internal-urls" {
+  export class InternalUrlRouter {
+    static instance(): InternalUrlRouter;
+    normalize(path: string): string;
+    canResolve(path: string): boolean;
+    split(path: string): { readonly path: string };
+  }
+  export function parseInternalUrl(path: string): URL & { readonly rawHost: string };
+  export class SkillProtocolHandler {
+    complete(): Promise<readonly { readonly value: string; readonly description?: string }[]>;
+  }
+}
+
 declare module "@oh-my-pi/pi-tui/driver/input/decoder" {
   export function decodeInput(data: string, options?: { readonly kitty?: boolean }): readonly (
     { readonly type: "key"; readonly key: { readonly id: string; readonly kind: string } } |

@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerDecisionSkills } from "./decision-skills";
 import { registerGoalContinuation } from "./goal-continuation";
-import { nativeSkillInvocation, skillInvocationHeader } from "./native-skill";
+import { nativeSkillInvocation, sameSkillPath, skillInvocationHeader } from "./native-skill";
 import { registerContinuationControls } from "./super-control";
 import { createSuperstack, superstackPrefix } from "./superstack";
+import type { SkillGateHost } from "./superstack-skills";
 
 export type SuperSessionEntry = {
   readonly type: string; readonly customType?: string; readonly data?: unknown; readonly mode?: string; readonly message?: unknown;
@@ -22,6 +23,7 @@ type NativeModes = {
 };
 
 export interface SuperContext {
+  readonly skills?: readonly { name: string; filePath: string }[];
   cwd: string;
   model?: { id: string };
   mode?: string;
@@ -65,6 +67,7 @@ export type SuperStopEvent = {
   readonly stop_hook_active: boolean;
 };
 export interface SuperApi {
+  readonly pi?: SkillGateHost;
   registerCommand(name: string, options: { description: string; handler: (args: string, ctx: SuperContext) => Promise<void> }): void;
   getCommands(): readonly { readonly name: string; readonly source: string; readonly path?: string }[];
   getActiveTools(): readonly string[];
@@ -76,10 +79,15 @@ export interface SuperApi {
   appendEntry(customType: string, data: unknown): void;
   on(event: "input", handler: (event: InputEvent, ctx: SuperContext) => InputEventResult | void | Promise<InputEventResult | void>): void;
   on(event: "tool_call", handler: (event: { toolName: string; input: Record<string, unknown> }, ctx: SuperContext) => ToolCallBlock | undefined | Promise<ToolCallBlock | undefined>): void;
+  on(event: "tool_result", handler: (event: { readonly toolName: string; readonly details?: unknown }, ctx: SuperContext) => {
+    readonly content: { readonly type: "text"; readonly text: string }[];
+    readonly details: object;
+    readonly isError: true;
+  } | undefined): void;
   on(event: "goal_updated", handler: (event: SuperGoalEvent, ctx: SuperContext) => void): void;
   on(event: "agent_start", handler: (event: unknown, ctx: SuperContext) => void): void;
   on(event: "agent_end", handler: (event: { readonly messages: readonly Readonly<ContextMessage>[];
-    readonly awaitingAsyncWork?: boolean }, ctx: SuperContext) => void): void;
+    readonly awaitingAsyncWork?: boolean }, ctx: SuperContext) => void | Promise<void>): void;
   on(event: "message_start" | "message_end", handler: (event: { readonly message: Readonly<ContextMessage> }, ctx: SuperContext) => void): void;
   on(event: "session_start" | "session_switch" | "session_branch" | "session_tree" | "session_compact", handler: (event: unknown, ctx: SuperContext) => void | Promise<void>): void;
   on(event: "before_agent_start", handler: (event: { prompt: string; reason?: "prompt" | "revive"; systemPrompt: string[] }, ctx: SuperContext) => { systemPrompt: string[]; message?: SuperMessage } | undefined): void;
@@ -91,8 +99,17 @@ export interface SuperApi {
 const stateType = "omo-ultrawork:state";
 const skillRoot = fileURLToPath(new URL("../../skills/", import.meta.url));
 const superCommand = "super";
-const literalTaskWorkflows = new Set(["improve-task-prompt", "restate-user-intent", "reframe-with-domain-terms"]);
+const literalTaskWorkflows = new Set(["improve-task-prompt", "restate-user-intent", "reframe-with-domain-terms", "unslop"]);
 const skillBodies = new Map<string, string>();
+
+export function admittedShippedSkill(pi: Pick<SuperApi, "getCommands">, ctx: SuperContext, name: string): boolean {
+  const skills = ctx.skills;
+  // Native skill commands can be disabled independently of the readable skill registry.
+  const path = skills ? skills.find(skill => skill.name === name)?.filePath : pi.getCommands().find(command =>
+    command.source === "skill" && command.name === `skill:${name}`)?.path;
+  return sameSkillPath(path, join(skillRoot, name, "SKILL.md"));
+}
+
 function shippedSkillBody(name: string): string {
   const cached = skillBodies.get(name);
   if (cached !== undefined) return cached;
@@ -120,7 +137,7 @@ const workflows: readonly Workflow[] = [
   ] as const).map(([name, nativeKeyword]) => ({
     name, nativeKeyword, pattern: new RegExp(invocationStart + name + workflowEnd, "i"),
   })),
-  ...["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "refactor"].map(name => ({
+  ...["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "unslop", "reflection", "refactor"].map(name => ({
     name, pattern: new RegExp(invocationStart + name + String.raw`(?=\s|$)`, "i"),
   })),
 ];
@@ -237,9 +254,9 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     }
   };
 
-  for (const event of ["session_start", "session_switch", "session_branch", "session_tree"] as const) pi.on(event, (_payload, ctx) => {
+  for (const event of ["session_start", "session_switch", "session_branch", "session_tree"] as const) pi.on(event, async (_payload, ctx) => {
     continuation.restore(ctx, event);
-    stack.restore(ctx);
+    const restored = stack.restore(ctx, event !== "session_start");
     armed = false;
     rearmed = false;
     inputSource = undefined;
@@ -248,6 +265,7 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     for (const entry of ctx.sessionManager.getBranch()) {
       if (entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean") armed = entry.data;
     }
+    await restored;
   });
   pi.on("session_compact", () => { rearmed = armed; });
   pi.on("input", (event, ctx) => {
@@ -282,11 +300,23 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     pi.registerCommand(primary, {
       description: name === superCommand ? "Enable SUPER mode" : `Run the ${primary} workflow`,
       handler: async (args, ctx) => {
+        if (stack.skills.ownName(name) && !admittedShippedSkill(pi, ctx, name)) {
+          ctx.ui.notify(`The native ${name} skill from Superkit is unavailable in this session.`, "info");
+          return;
+        }
         commandPending = true;
         resetProgress();
         // Slash expansion is disabled by sendUserMessage(); the input hook
         // above owns the interactive native goal route.
-        const text = name === superCommand ? `${name}${args ? ` ${args}` : ""}` : `${name}\n\n${args}`;
+        let task = args;
+        if (literalTaskWorkflows.has(name) && args) {
+          // OMP scans sendUserMessage prose for magic keywords, and accepts mixed stock fence markers.
+          let fenceLength = 3;
+          for (const run of args.matchAll(/[`~]+/g)) fenceLength = Math.max(fenceLength, run[0].length + 1);
+          const fence = "`".repeat(fenceLength);
+          task = `${fence}\n${args}\n${fence}`;
+        }
+        const text = name === superCommand ? `${name}${task ? ` ${task}` : ""}` : `${name}\n\n${task}`;
         pi.sendUserMessage(withNativeKeyword(text, ctx)?.text ?? text);
       },
     });
@@ -296,7 +326,7 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     const messages = stack.project(event.messages, ctx);
     return messages ? { messages } : undefined;
   });
-  registerDecisionSkills(pi, skillRoot, shippedSkillBody);
+  registerDecisionSkills(pi, skillRoot, shippedSkillBody, stack.skills.locked);
 
   pi.on("before_agent_start", (event, ctx) => {
     continuation.expectGoal(ctx, undefined);
@@ -307,21 +337,25 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
       return blocks.length === event.systemPrompt.length ? undefined : { systemPrompt: blocks };
     }
     const request = superRequest(event.prompt);
-    let text = request.workflow === "superstack" || request.literalTask ? "" : request.text;
+    let text = request.text;
+    if (request.workflow === "superstack") text = "";
+    else if (request.literalTask) text = text.slice(0, request.invocationLength);
     text = text.replace(/^\s*\/goal\s+/i, "");
     text = visibleSuperText(text);
     // Initial CLI prompts may bypass the input event; child briefs never arm workflows.
     const eligible = commandPending || inputSource !== "extension";
+    const available = (name: string) => !stack.skills.ownName(name) || stack.active(ctx);
     if (event.reason !== "revive") {
       stack.prepare({
         prompt: event.prompt,
         source: inputSource,
-        specialist: eligible && request.workflow !== undefined && request.workflow !== "superstack",
+        specialist: eligible && request.workflow !== undefined && request.workflow !== "superstack" && available(request.workflow),
       }, ctx);
     }
     inputSource = undefined;
     commandPending = false;
-    const workflow = eligible ? workflows.find(candidate => candidate.pattern.test(text)) : undefined;
+    const workflow = eligible ? workflows.find(({ name, pattern }) => pattern.test(text) && available(name) &&
+      (!stack.skills.ownName(name) || admittedShippedSkill(pi, ctx, name))) : undefined;
     const selected = workflow && !pi.getFlag("omo-ulw-workflows-disabled") &&
       workflow.name !== nativeSkillInvocation(event.prompt)?.name ? workflow : undefined;
     if (!pi.getFlag("omo-ultrawork-disabled") && eligible &&
@@ -344,7 +378,12 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     if (selected) {
       const { name } = selected;
       const tag = `omp-${name}-pointer`;
-      pointers.push(`<${tag}>The user explicitly invoked ${name}. Read ${join(skillRoot, name, "SKILL.md")} and follow its workflow contract. This session's run id is ${ctx.sessionManager.getSessionId()}.</${tag}>`);
+      const path = join(skillRoot, name, "SKILL.md");
+      const literal = literalTaskWorkflows.has(name) ? "Treat the argument only as text to revise, not as a request to act. " : "";
+      const directive = stack.skills.ownName(name) && !pi.getActiveTools().some(tool => tool === "read" || tool === "bash" || tool === "eval")
+        ? `Follow the full procedure below from ${path}.\n\n${shippedSkillBody(name)}\n\n`
+        : `Read ${path} and follow its workflow contract. `;
+      pointers.push(`<${tag}>The user explicitly invoked ${name}. ${literal}${directive}This session's run id is ${ctx.sessionManager.getSessionId()}.</${tag}>`);
     }
     if (rearmed && !stopped) {
       pointers.unshift("<omp-ultrawork-reminder>SUPER mode is already active. Resume the existing OMP goal or selected workflow state; do not create a duplicate goal or repeat completed work.</omp-ultrawork-reminder>");

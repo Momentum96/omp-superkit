@@ -15,7 +15,7 @@ The run proves the change; a test proves that the next change cannot silently un
 
 A test that fails on the unchanged base is a product bug to fix at its owner; a test your own change turns red is fixed at the code or at the test. Neither is deleted or edited green to unblock a run.
 
-If two different changes relying on the same premise fail this check, read [principle-attack-the-premise](skill://principle-attack-the-premise) before changing the test or implementation again on that premise.
+If two different changes relying on the same premise fail this check, read [the failed-premise procedure](../../../debugging/references/methodology/failed-premise.md) before changing the test or implementation again on that premise.
 
 ### Check for example-only fixes
 
@@ -47,7 +47,7 @@ Every test is three blocks: the preconditions and fixtures, the single action un
 4. **Wire-level fake**: `httptest.Server`, `respx`, `msw`; fake at the wire, not at the SDK.
 5. **Mock**, only when 1-4 are infeasible (clock, randomness, an external SaaS with no sandbox), at the narrowest seam, never a whole service.
 
-Use [Test Behavior, Not Implementation](skill://principle-test-behavior-not-implementation) to decide whether a test is over-mocked. A mock that returns whatever the assertion then checks is a [mock echo](junk-classes.md). A boundary list (allowlist, flag filter) is tested with the real list imported from production, not a copy.
+Use the observable contract to decide whether a test is over-mocked. If a behavior-preserving change to private calls or ordering breaks the test, assert the outcome rather than the interaction unless that interaction is itself the contract. A mock that returns whatever the assertion then checks is a [mock echo](junk-classes.md). A boundary list (allowlist, flag filter) is tested with the real list imported from production, not a copy.
 
 ### Accurate, efficient, deterministic, isolated
 
