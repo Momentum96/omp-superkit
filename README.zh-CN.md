@@ -108,7 +108,7 @@ bun run check
 bun run test:host
 ```
 
-宿主检查在隔离状态下使用已安装的 OMP 和脚本化本地 provider，验证集成与传输路径，而非外部模型是否遵循指令。
+`test:host` 每次都会查找最新稳定版 OMP，验证官方二进制文件的 SHA-256，并在隔离状态下使用脚本化本地 provider 运行，不会改动已安装的 OMP。可用 `bun run test:host tests/super-host-check.ts --superstack-only` 单独运行一项检查。macOS 上的 `bun run test:host:release` 以同样方式选择最新版本，并在禁止 OMP 进程联网的情况下检查启动更新通知。这些检查验证集成与传输路径，而非外部模型是否遵循指令。
 
 ## 来源
 

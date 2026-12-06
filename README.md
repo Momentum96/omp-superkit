@@ -110,7 +110,7 @@ bun run check
 bun run test:host
 ```
 
-Host checks use the installed OMP with isolated state and a scripted local provider. They verify integration and transport, not external model obedience.
+`test:host` resolves the latest stable OMP release on each run, verifies the official binary's SHA-256, and runs it with isolated state and a scripted local provider without changing the installed OMP. Run one check with `bun run test:host tests/super-host-check.ts --superstack-only`. On macOS, `bun run test:host:release` checks startup updates with the same stock-release selection and blocks the OMP process's network access. These checks verify integration and transport, not external model obedience.
 
 To test guarded recovery, apply [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch) to a separate OMP checkout at `v19.4.5` (`0c829830874b67f7e2a7759126e42890ca4d44c3`). Run `bun install --frozen-lockfile` there and use a matching 19.4.5 native addon (`bun run build:native` builds it from source). Point the test at a launcher that runs `bun /absolute/path/to/omp/packages/coding-agent/src/cli.ts "$@"`; leave the installed OMP unchanged. The guard runs after the TUI context and native pre-model hooks, not after provider-specific payload hooks.
 

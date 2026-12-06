@@ -110,7 +110,7 @@ bun run check
 bun run test:host
 ```
 
-호스트 검증은 설치된 OMP를 격리된 상태와 로컬 응답기로 실행합니다. 통합·전송 경로를 확인하며, 외부 모델의 지침 준수까지 검증하지는 않습니다.
+`test:host`는 매번 최신 정식 OMP를 찾아 공식 바이너리의 SHA-256을 검증한 뒤, 격리된 상태와 로컬 응답기로 실행합니다. 설치된 OMP는 바꾸지 않습니다. 하나만 확인하려면 `bun run test:host tests/super-host-check.ts --superstack-only`를 사용하세요. macOS의 `bun run test:host:release`도 같은 방식으로 최신 OMP를 선택하고 OMP 프로세스의 네트워크를 차단한 채 업데이트 알림을 검사합니다. 이 테스트는 통합·전송 경로를 확인하며, 외부 모델의 지침 준수까지 검증하지는 않습니다.
 
 요청 단위 승인도 검증하려면 별도의 OMP `v19.4.5` 체크아웃(`0c829830874b67f7e2a7759126e42890ca4d44c3`)에 [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch)를 적용하세요. 그곳에서 `bun install --frozen-lockfile`을 실행하고 같은 버전의 네이티브 애드온을 사용하세요(`bun run build:native`로 소스 빌드 가능). `bun /절대/경로/omp/packages/coding-agent/src/cli.ts "$@"`를 호출하는 실행 스크립트를 지정하면 설치된 OMP를 바꾸지 않아도 됩니다. 승인은 TUI 컨텍스트와 OMP의 모델 호출 전 훅 뒤에서 검사하며, 이후에 실행되는 공급자별 요청 훅까지 취소하는 기능은 아닙니다.
 

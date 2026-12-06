@@ -1,19 +1,16 @@
-// Run: OMP_STOCK_BIN=/absolute/path/to/omp bun tests/github-release-host-check.ts
-// Requires stock OMP 19.4.1 and macOS (Bun PTY and sandbox-exec, with no network).
+// Run: bun run test:host:release (downloads the latest official stock OMP).
+// Requires macOS. OMP runs under sandbox-exec without network access.
 import { strict as assert } from "node:assert";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import manifest from "../package.json";
 import { startupStatus } from "./fixtures/github-release-transport";
+import { withLatestStockOmp } from "./fixtures/latest-stock-omp";
 
-const stock = process.env.OMP_STOCK_BIN;
-assert(stock && isAbsolute(stock), "set OMP_STOCK_BIN to the absolute path of the stock executable");
 assert.equal(process.platform, "darwin", "this check requires macOS network isolation");
-// No un-sandboxed fallback, including for the version probe.
-const command = ["/usr/bin/sandbox-exec", "-p", "(version 1) (allow default) (deny network*)", stock];
 const fixture = fileURLToPath(new URL("./fixtures/github-release-transport.ts", import.meta.url));
 const entries = manifest.omp.extensions.flatMap(entry => ["-e", fileURLToPath(new URL(`../${entry}`, import.meta.url))]);
 const latest = `${Number(manifest.version.split(".")[0]) + 1}.2.3`;
@@ -24,7 +21,7 @@ const link = `https://github.com/dbc-hbin/omp-superkit/releases/tag/${tag}`;
 const root = mkdtempSync(join(tmpdir(), "omp-github-release-tui-"));
 const baseEnv = { PATH: "/usr/bin:/bin", LANG: "en_US.UTF-8", TERM: "xterm-256color" };
 
-async function check(name: "enabled" | "offline" | "disabled"): Promise<void> {
+async function check(command: readonly string[], name: "enabled" | "offline" | "disabled"): Promise<void> {
   const work = join(root, name);
   const home = join(work, "home");
   const cwd = join(work, "workspace");
@@ -98,12 +95,16 @@ async function check(name: "enabled" | "offline" | "disabled"): Promise<void> {
 }
 
 try {
-  const version = Bun.spawnSync([...command, "--version"], {
-    cwd: root, env: { ...baseEnv, HOME: root, TMPDIR: root }, timeout: 5000, killSignal: "SIGKILL",
+  await withLatestStockOmp(async (binary, expectedVersion) => {
+    // No un-sandboxed fallback, including for the version probe.
+    const command = ["/usr/bin/sandbox-exec", "-p", "(version 1) (allow default) (deny network*)", binary];
+    const version = Bun.spawnSync([...command, "--version"], {
+      cwd: root, env: { ...baseEnv, HOME: root, TMPDIR: root }, timeout: 5000, killSignal: "SIGKILL",
+    });
+    assert.equal(version.exitCode, 0, version.stderr.toString());
+    assert.equal(version.stdout.toString().trim().replace(/^omp[ /]/i, ""), expectedVersion);
+    for (const name of ["enabled", "offline", "disabled"] as const) await check(command, name);
   });
-  assert.equal(version.exitCode, 0, version.stderr.toString());
-  assert.match(version.stdout.toString().trim(), /^(?:omp[ /])?19\.4\.1$/i, "use the official stock OMP 19.4.1 binary");
-  for (const name of ["enabled", "offline", "disabled"] as const) await check(name);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

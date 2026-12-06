@@ -26,7 +26,8 @@
     "check": "bun run lint:tests && bun run typecheck && bun test",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/super-goal-host-check.ts --async-wake-stock && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts",
+    "test:host": "bun tests/run-host-checks.ts",
+    "test:host:release": "bun tests/github-release-host-check.ts",
     "test:host:guarded-goal": "for case in baseline stopped delayed-stop stale-dispatch late-stop benign-command native-disabled existing-todo rejected-wait; do bun tests/super-goal-host-check.ts --async-wake-$case || exit $?; done; bun tests/super-goal-host-check.ts --async-wake"
   },
   "devDependencies": {
