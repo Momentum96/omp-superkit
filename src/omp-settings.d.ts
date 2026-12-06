@@ -8,6 +8,7 @@ declare module "@oh-my-pi/pi-coding-agent/config/registry" {
     clearOverride(scope: object): void;
   }
   export function lookup(id: string): Setting | undefined;
+  export function register(definition: { id: string; type: "boolean"; default: boolean }): Setting;
 }
 
 declare module "@oh-my-pi/pi-coding-agent/config/settings" {

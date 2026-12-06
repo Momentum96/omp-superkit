@@ -1,4 +1,4 @@
-// Run with: bun tests/super-host-check.ts [--superstack-only | --goal-only] (requires installed omp).
+// Run with: bun tests/super-host-check.ts [--superstack-only | --superstack-default-only | --goal-only] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -825,6 +825,7 @@ async function checkSavedStack(): Promise<void> {
 async function checkStackChild(): Promise<void> {
   const configPath = join(root, "superstack-child.yml");
   writeFileSync(configPath, [
+    "superstack:", "  defaultEnabled: true",
     "async:", "  enabled: false",
     "task:", "  batch: true", "  isolation:", "    enabled: false", "  completionProbe: false",
     "  speculativeLaunch: false", "  prewalk: false", "  enableLsp: false", "  maxRecursionDepth: 1",
@@ -835,7 +836,6 @@ async function checkStackChild(): Promise<void> {
   for (const message of [childTrigger, moonshotWorkerTrigger]) {
     const readsSkill = message === moonshotWorkerTrigger;
     await runRpc([
-      localTurn("/superstack"),
       { type: "prompt", message, requests: readsSkill ? 5 : 4, inspect: bodies => {
         const [title] = bodies.filter(isChildTitleRequest);
         const turns = bodies.filter(body => !isChildTitleRequest(body));
@@ -861,18 +861,19 @@ async function checkStackChild(): Promise<void> {
   }
 }
 
+const catalog = (open: boolean): ControlProbe => ({
+  type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
+    assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
+    const names = new Set(data.commands.map((command: { name: string }) => command.name));
+    for (const name of stackSkillNames) assert.equal(names.has(`skill:${name}`), open, `catalog: ${name}`);
+    for (const name of ["refactor", "unslop"]) assert.equal(names.has(name), open, `short command: ${name}`);
+    for (const name of ["superstack", "skill:superstack", "skill:moonshot", "skill:browser"]) assert(names.has(name), name);
+  },
+});
+
 async function checkSuperstackSkillGate(): Promise<void> {
   symlinkSync(join(packageRoot, "skills/arena/SKILL.md"), join(root, "arena-file-alias"));
   writeFileSync(join(root, "public-only.txt"), "INDEPENDENT-READ-SENTINEL");
-  const catalog = (open: boolean): ControlProbe => ({
-    type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
-      assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
-      const names = new Set(data.commands.map((command: { name: string }) => command.name));
-      for (const name of stackSkillNames) assert.equal(names.has(`skill:${name}`), open, `catalog: ${name}`);
-      for (const name of ["refactor", "unslop"]) assert.equal(names.has(name), open, `short command: ${name}`);
-      for (const name of ["superstack", "skill:superstack", "skill:moonshot", "skill:browser"]) assert(names.has(name), name);
-    },
-  });
   const read = (path: string, n: number, open: boolean, requests: number, keyword = false, body = "# Arena"): ControlProbe => ({
     type: "prompt", message: `Probe the read${keyword ? " using superstack" : ""} without performing any skill actions. STACK-SKILL-${path}-${n}`,
     requests, inspect: (bodies, receipts) => {
@@ -957,6 +958,55 @@ async function checkSuperstackSkillGate(): Promise<void> {
   await runRpc([read("SUFFIX", 29, false, 2)], {
     flags: ["--offline"], loadSkills: true, saved: { cwd: packageRoot, configPath: config },
   });
+}
+
+async function checkStackDefault(): Promise<void> {
+  const cwd = mkdtempSync(join(root, "superstack-default-"));
+  const flags = ["--offline", "--session-dir", cwd];
+  const saved = { cwd, configPath: config };
+  const recordOffSession = (recordPath: (path: string) => void): ControlProbe => ({
+    type: "rpc", command: () => ({ type: "get_state" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "sessionFile" in data && typeof data.sessionFile === "string");
+      assert(!relative(cwd, data.sessionFile).startsWith(".."), "RPC session must stay in the isolated session directory");
+      const rows = readFileSync(data.sessionFile, "utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+      assert.deepEqual(rows.filter(row => row.type === "custom" && row.customType === "omp-superstack:state").map(row => row.data), [false]);
+      recordPath(data.sessionFile);
+    },
+  });
+  let optedOutBeforeEnable = "";
+  await runRpc([
+    stackTurn("Confirm receipt with no configured default.", false),
+    localTurn("/superstack off"), localTurn("/superstack off"),
+    recordOffSession(path => { optedOutBeforeEnable = path; }),
+  ], { saved, flags });
+
+  // Match the operator's global config location inside the harness's isolated agent directory.
+  writeFileSync(join(agentDir, "config.yml"), "superstack:\n  defaultEnabled: true\n");
+  let sessionPath = "";
+  await runRpc([
+    stackTurn("[cataly:probe] Confirm receipt on the first RPC turn.", true),
+    localTurn("/superstack off"),
+    recordOffSession(path => { sessionPath = path; }),
+  ], { saved, flags });
+  await runRpc([stackTurn("Confirm receipt after reopening the RPC session.", false)], { saved: { ...saved, sessionPath }, flags });
+  await runRpc([stackTurn("Confirm receipt after enabling the global default.", false)], { saved: { ...saved, sessionPath: optedOutBeforeEnable }, flags });
+  await runRpc([stackTurn("[cataly:probe] Confirm receipt on the first RPC UI turn.", true)], { flags, forbidDialogs: true });
+  await runRpc([stackTurn("Confirm receipt with workflow routing disabled.", false)], { flags: [...flags, "--omo-ulw-workflows-disabled"] });
+  await runRpc([catalog(true), localTurn("/superstack off"), catalog(false)], { flags, loadSkills: true });
+
+  for (const mode of ["text", "json"]) {
+    const offset = requests.length;
+    const run = Bun.spawn([
+      "omp", "--print", "--mode", mode, "--offline", "--no-session", "--no-extensions", "-e", packageRoot,
+      "-e", providerExtension, "--model", `omo-super-probe/${defaultProbeModel}`, "--config", config,
+      "--tools", "", "--no-skills", "--no-rules", "--no-title", "--no-prewalk", "--no-lsp",
+      "Confirm receipt on the first non-interactive turn.",
+    ], { cwd, env: hostEnv, stdout: "ignore", stderr: "pipe", signal: AbortSignal.timeout(10_000) });
+    const errors = await new Response(run.stderr).text();
+    assert.equal(await run.exited, 0, errors);
+    assert.equal(requests.length - offset, 1, `expected one provider turn in ${mode} mode`);
+    assertStackPolicy(requests[offset], true, `first prompt in ${mode} mode`);
+  }
 }
 
 async function checkSuperstack(): Promise<void> {
@@ -1665,12 +1715,15 @@ async function checkExistingSuper(): Promise<void> {
 try {
   if (process.argv.includes("--goal-only")) {
     await checkModelGoalInterruptions();
+  } else if (process.argv.includes("--superstack-default-only")) {
+    await checkStackDefault();
   } else {
     if (!process.argv.includes("--superstack-only")) {
       await checkModelGoalInterruptions();
       await checkExistingSuper();
     }
     await checkSuperstack();
+    await checkStackDefault();
   }
 } finally {
   await server.stop(true);

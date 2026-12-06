@@ -29,7 +29,16 @@ omp -e ./omp-superkit
 
 用 `/skill:moonshot <任务>` 可直接使用 Moonshot Engineering，无需开启 Superstack。明确要求数量级性能提升、保持行为不变的大幅代码删减、将历史缺陷转为属性测试，或证明或证伪隐含不变量时，主代理也可自动选择它。仅要求计划或审计不代表授权实现。两种方式都不会创建原生目标，`--omo-ulw-workflows-disabled` 会关闭自动选择。
 
-单独输入 `/superstack` 只开启模式，不启动任务。也可用 `/superstack <任务>`、位于输入开头的 `superstack <任务>` 或 OMP 的 `/skill:superstack <任务>` 开启模式并交代任务。模式会继续用于当前会话分支中的后续请求，压缩对话或恢复该分支后仍然有效；新会话和子任务不会继承它。要关闭，请输入 `/superstack off`，让 `off` 成为唯一参数。关闭此模式不会关闭 SUPER，也不会改变已有目标或其暂停状态。
+单独输入 `/superstack` 只开启模式，不启动任务。也可用 `/superstack <任务>`、位于输入开头的 `superstack <任务>` 或 OMP 的 `/skill:superstack <任务>` 开启模式并交代任务。模式会继续用于当前会话分支中的后续请求，压缩对话或恢复该分支后仍然有效。要关闭当前分支的模式，请输入 `/superstack off`，让 `off` 成为唯一参数。关闭此模式不会关闭 SUPER，也不会改变已有目标或其暂停状态。
+
+要让主代理启动时默认开启 Superstack，请在 OMP 用户配置 `~/.omp/agent/config.yml` 中加入以下内容。如果正在使用 `config.yaml`，则修改该文件。
+
+```yaml
+superstack:
+  defaultEnabled: true
+```
+
+省略此设置时默认关闭。该设置适用于交互式、print、JSON 和 RPC（包括 `rpc-ui`）会话中尚未保存 Superstack 状态的主代理分支。执行过 `/superstack off` 的分支在恢复后仍保持关闭。子代理保持关闭，`--omo-ulw-workflows-disabled` 会禁用路由。
 
 包括 `refactor`、`skill-authoring` 和 `trace-forensics` 在内的 [pstack 派生技能](skills/superstack/references/pstack-catalog.md)须在 Superstack 开启时使用。关闭时，OMP 不会列出这些命令，并拒绝直接调用或读取这些技能。`/superstack`、SUPER 和 `moonshot` 等独立技能不受影响。这是 OMP 的访问规则，不是操作系统文件沙箱。
 

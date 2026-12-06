@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path";
 import { messageText, nativeSkillDetails, nativeSkillHeader, nativeSkillInvocation, nativeSkillPrompt, projectText, sameSkillPath } from "./native-skill";
-import type { SuperApi, SuperContext } from "./super";
+import type { SuperApi, SuperContext, SuperSessionEntry } from "./super";
 import { registerSuperstackSkillGate } from "./superstack-skills";
 
 const name = "superstack";
@@ -32,13 +32,14 @@ const isUser = (message: Message) => message.role === "user"
   ? message.attribution !== "agent" && message.synthetic !== true
   : message.role === "custom" && message.customType === "skill-prompt" && message.attribution === "user";
 
-export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: string, timestamp: unknown) => boolean) {
+export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: string, timestamp: unknown) => boolean, defaultEnabled?: (ctx: SuperContext) => boolean) {
   const directory = dirname(skill.path);
   const disabled = () => Boolean(pi.getFlag(disabledFlag));
   const admitted = () => pi.getCommands().some(command =>
     command.source === "skill" && command.name === `skill:${name}` && sameSkillPath(command.path, skill.path));
   let sessionId: string | undefined;
   let enabled = false;
+  let saved: boolean | undefined;
   let pending: Preparation | undefined;
   let specialist = false;
   let nativeTurn: NativeTurn | undefined;
@@ -75,8 +76,12 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
   const restore = (ctx: SuperContext, refresh = false) => {
     const previous = enabled;
     sessionId = ctx.sessionManager.getSessionId();
-    enabled = ctx.agent.kind === "main" && ctx.sessionManager.getBranch().findLast(entry =>
-      entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data === true;
+    const main = ctx.agent.kind === "main";
+    saved = main ? ctx.sessionManager.getBranch().findLast(
+      (entry): entry is SuperSessionEntry & { data: boolean } =>
+        entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean",
+    )?.data : undefined;
+    enabled = main && (saved ?? defaultEnabled?.(ctx) === true);
     pending = undefined;
     specialist = false;
     nativeTurn = undefined;
@@ -94,8 +99,9 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
     if (sessionId !== ctx.sessionManager.getSessionId()) restore(ctx);
   };
   const setEnabled = (next: boolean, ctx: SuperContext) => {
-    if (next === enabled) return false;
+    if (next === saved) return false;
     pi.appendEntry(stateType, next);
+    saved = next;
     enabled = next;
     catalogChanged = true;
     skills.sync(ctx);

@@ -29,7 +29,16 @@ omp -e ./omp-superkit
 
 `/skill:moonshot <작업>`으로 Superstack 없이 Moonshot Engineering을 실행할 수 있습니다. 자릿수가 달라지는 성능 개선, 동작을 보존하는 대규모 코드 축소, 버그 이력의 속성 테스트 전환, 숨은 불변조건의 증명·반증 중 하나를 명시적으로 요청하면 메인 에이전트가 자동으로 선택할 수도 있습니다. 계획이나 감사 요청이 구현을 허용하지는 않습니다. 어느 경로도 네이티브 목표를 만들지 않으며, `--omo-ulw-workflows-disabled`는 자동 선택만 끕니다.
 
-`/superstack`만 입력하면 작업을 시작하지 않고 모드만 켭니다. `/superstack <작업>`, 맨 앞의 `superstack <작업>`, OMP의 `/skill:superstack <작업>`으로 모드를 켜면서 작업을 요청할 수 있습니다. 모드는 현재 세션 브랜치의 후속 요청에 계속 적용되며, 대화가 압축되거나 해당 브랜치를 다시 열어도 유지됩니다. 새 세션이나 하위 작업자에게는 물려주지 않습니다. 끄려면 `off`만 인자로 전달하는 `/superstack off`를 사용하세요. SUPER를 끄거나 기존 목표의 일시정지 상태를 변경하지 않습니다.
+`/superstack`만 입력하면 작업을 시작하지 않고 모드만 켭니다. `/superstack <작업>`, 맨 앞의 `superstack <작업>`, OMP의 `/skill:superstack <작업>`으로 모드를 켜면서 작업을 요청할 수 있습니다. 모드는 현재 세션 브랜치의 후속 요청에 계속 적용되며, 대화가 압축되거나 해당 브랜치를 다시 열어도 유지됩니다. 현재 브랜치에서 끄려면 `off`만 인자로 전달하는 `/superstack off`를 사용하세요. SUPER를 끄거나 기존 목표의 일시정지 상태를 변경하지 않습니다.
+
+메인 에이전트가 Superstack을 켠 상태로 시작하게 하려면 OMP 사용자 설정 파일인 `~/.omp/agent/config.yml`에 아래 내용을 추가하세요. `config.yaml`을 사용 중이면 그 파일에 추가하세요.
+
+```yaml
+superstack:
+  defaultEnabled: true
+```
+
+설정을 생략하면 기본값은 꺼짐입니다. 대화형, print, JSON, RPC(`rpc-ui` 포함) 세션에서 Superstack 상태가 저장되지 않은 메인 에이전트 브랜치에 적용됩니다. `/superstack off`로 끈 브랜치는 다시 열어도 꺼진 상태를 유지합니다. 하위 작업자에게는 적용되지 않으며, `--omo-ulw-workflows-disabled`를 지정하면 라우팅이 꺼집니다.
 
 `refactor`, `skill-authoring`, `trace-forensics`를 포함한 [pstack 계열 스킬](skills/superstack/references/pstack-catalog.md)은 Superstack이 필요합니다. 꺼져 있으면 OMP 명령 목록에 나오지 않고, 직접 호출하거나 스킬을 읽을 수도 없습니다. `/superstack`, SUPER, `moonshot`처럼 독립적인 스킬은 그대로입니다. 이 제한은 OMP에 적용되며 OS 파일 권한을 바꾸지는 않습니다.
 

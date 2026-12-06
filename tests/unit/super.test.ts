@@ -23,7 +23,7 @@ class Host {
   asides: Parameters<NonNullable<SuperApi["sendGuardedMessage"]>>[0][] = [];
   admissions: Array<() => boolean> = [];
   context: SuperContext;
-  constructor(cwd = ".", loadRecoveryHost?: Parameters<typeof registerSuper>[2]) {
+  constructor(cwd = ".", stackDefault?: Parameters<typeof registerSuper>[3], loadRecoveryHost?: Parameters<typeof registerSuper>[2]) {
     this.context = {
       cwd, agent: { kind: "main" },
       sessionManager: { getSessionId: () => this.sessionId, getBranch: () => this.branch ?? this.entries, getEntries: () => this.entries },
@@ -44,7 +44,7 @@ class Host {
       appendEntry: (customType, data) => { this.entries.push({ type: "custom", customType, data }); },
       on: (event, handler) => { this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler as Handler]); },
     };
-    registerSuper(api, undefined, loadRecoveryHost);
+    registerSuper(api, undefined, loadRecoveryHost, stackDefault);
   }
   emit(event: string, payload: unknown = {}): unknown {
     let result: unknown;
@@ -132,7 +132,7 @@ describe("Native SUPER session behavior", () => {
     let enabled = true;
     let terminalInput: ((data: string) => undefined) | undefined;
     let stamp = 100;
-    const host = new Host(".", () => ({ enabled: () => enabled, submitsInput: data => data === "\r" }));
+    const host = new Host(".", undefined, () => ({ enabled: () => enabled, submitsInput: data => data === "\r" }));
     const modes = {
       goal: { status: "active" as const, objective: "super finish both parts" },
       plan: { status: "inactive" as const },
@@ -578,6 +578,53 @@ describe("Superstack routing boundaries", () => {
     return JSON.stringify([prepared, wire(host, [{ role: "user", content: prompt }])]).includes(marker);
   };
 
+  test.each(["tui", "print", "json", "rpc"])("the startup default applies to the first ordinary main turn in %s", mode => {
+    const prompt = "[cataly:probe] Confirm receipt.";
+    const ordinary = new Host();
+    const optedIn = new Host(".", () => true);
+    for (const host of [ordinary, optedIn]) {
+      host.context.mode = mode;
+      host.emit("session_start");
+    }
+    expect(active(ordinary, prompt)).toBe(false);
+    expect(active(optedIn, prompt)).toBe(true);
+    expect(optedIn.entries).toEqual([]);
+  });
+
+  test("an explicit off survives resume with default routing enabled", async () => {
+    const host = new Host(".", () => true);
+    host.emit("session_start");
+    await host.command("superstack", "off");
+    const resumed = new Host(".", () => true);
+    resumed.entries = [...host.entries];
+    resumed.emit("session_start");
+    expect(active(resumed, "Continue after resume.")).toBe(false);
+    resumed.branch = [];
+    resumed.emit("session_tree");
+    expect(active(resumed, "Continue on a branch with no state.")).toBe(true);
+  });
+
+  test.each([false, true])("a command matching the default (%s) saves one explicit choice", async enabled => {
+    const host = new Host(".", () => enabled);
+    host.emit("session_start");
+    const args = enabled ? "" : "off";
+    await host.command("superstack", args);
+    await host.command("superstack", args);
+    expect(host.entries).toEqual([{ type: "custom", customType: "omp-superstack:state", data: enabled }]);
+
+    const resumed = new Host(".", () => !enabled);
+    resumed.entries = [...host.entries];
+    resumed.emit("session_start");
+    expect(active(resumed, "Continue after the default changes.")).toBe(enabled);
+  });
+
+  test("the workflow disable flag suppresses default routing", () => {
+    const host = new Host(".", () => true);
+    host.flags.set("omo-ulw-workflows-disabled", true);
+    host.emit("session_start");
+    expect(active(host, "Confirm receipt.")).toBe(false);
+  });
+
   test.each([
     'What does "/superstack" do?',
     "`superstack fix it`",
@@ -641,8 +688,10 @@ describe("Superstack routing boundaries", () => {
   test("a child cannot activate mode from a parent's saved state or a command-like brief", () => {
     const parent = new Host();
     expect(active(parent, "superstack A parent turn.")).toBe(true);
-    const child = new Host();
+    const child = new Host(".", () => true);
     child.context.agent.kind = "sub";
+    child.emit("session_start");
+    expect(active(child, "Start the child assignment.")).toBe(false);
     child.entries = [...parent.entries];
     child.emit("session_start");
     expect(active(child, "superstack Confirm the assigned unit.")).toBe(false);

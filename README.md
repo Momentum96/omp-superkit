@@ -29,7 +29,16 @@ With an active goal, an agent cannot pause it or wait on a question just because
 
 Invoke `/skill:moonshot <task>` to use Moonshot Engineering without enabling Superstack. The main agent can also select it when you explicitly ask for one of its four modes: order-of-magnitude performance, radical code reduction without behavior loss, bug history to property tests, or proof or falsification of implicit invariants. A plan or audit does not authorize implementation. Neither route creates a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
 
-`/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
+`/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. Use `/superstack off` with `off` as the only argument to disable it for that branch. This neither disables SUPER nor changes an existing goal or its paused state.
+
+To start main-agent sessions with Superstack enabled, add this to your OMP user config (`~/.omp/agent/config.yml`, or `config.yaml` if that is your active file):
+
+```yaml
+superstack:
+  defaultEnabled: true
+```
+
+The default is off when omitted. This setting applies to main-agent branches without a saved Superstack state in interactive, print, JSON, and RPC sessions (including `rpc-ui`). An explicit `/superstack off` still takes precedence after resuming that branch. Child workers remain off, and `--omo-ulw-workflows-disabled` suppresses routing.
 
 The [pstack-derived skills](skills/superstack/references/pstack-catalog.md), including `refactor`, `skill-authoring`, and `trace-forensics`, require Superstack. While it is off, OMP omits them from the command list and refuses their direct commands and skill reads. `/superstack`, SUPER, and independent skills such as `moonshot` are unaffected. This is an OMP access rule, not an OS filesystem sandbox.
 

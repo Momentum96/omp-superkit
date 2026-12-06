@@ -50,6 +50,7 @@ interface PromptContext extends SuperContext {
   ui: { notify(message: string, level: "warning"): void };
 }
 interface ModelPromptApi {
+  readonly pi?: object;
   setLabel(label: string): void;
   getAllTools(): ToolInfo[];
   on(event: "before_agent_start", handler: (event: { systemPrompt: string[] }, ctx: PromptContext) => { systemPrompt: string[] } | undefined): void;
@@ -76,7 +77,20 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     const { default: registerGoogleAiUltra } = await import("./google-ai-ultra/index");
     registerGoogleAiUltra(pi);
   }
-  registerSuper(pi, registerSuperstackKeyword(pi));
+  let superstackDefault: ((ctx: SuperContext) => boolean) | undefined;
+  if (pi.pi) {
+    const [{ lookup, register }, { findScopedSettings }] = await Promise.all([
+      import("@oh-my-pi/pi-coding-agent/config/registry"),
+      import("@oh-my-pi/pi-coding-agent/config/settings"),
+    ]);
+    const id = "superstack.defaultEnabled";
+    const setting = lookup(id) ?? register({ id, type: "boolean", default: false });
+    superstackDefault = ctx => {
+      const scope = findScopedSettings(ctx.cwd);
+      return scope !== undefined && setting.get(scope) === true;
+    };
+  }
+  registerSuper(pi, registerSuperstackKeyword(pi), undefined, superstackDefault);
   registerUpdateCheck(pi);
   let originalBehavior: string | undefined;
   let originalHost: string | undefined;
