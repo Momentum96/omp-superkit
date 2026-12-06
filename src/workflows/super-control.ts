@@ -3,7 +3,7 @@ import { createInterruptionGuard } from "./goal-interruption";
 import type { SuperApi, SuperContext, SuperGoalEvent } from "./super";
 
 const controlType = "omo-ultrawork:continuation";
-const ownerType = "omo-ultrawork:goal-owner";
+export const goalOwnerType = "omo-ultrawork:goal-owner";
 const disabledFlag = "omo-ulw-continuation-disabled";
 type Control = { readonly sessionId: string; readonly stopped: boolean; readonly pausedGoalId?: string };
 type Goal = NonNullable<SuperGoalEvent["goal"]>;
@@ -22,7 +22,7 @@ function nativeHint(ctx: SuperContext, action: "pause" | "resume"): string {
 }
 
 export function registerContinuationControls(pi: SuperApi, resetProgress: (fingerprint?: string) => void) {
-  pi.registerFlag(disabledFlag, { description: "Disable SUPER Loop and SUPER Run continuation", type: "boolean", default: false });
+  pi.registerFlag(disabledFlag, { description: "Disable SUPER Loop, SUPER Run, and background-wait recovery", type: "boolean", default: false });
   const assessGoalInterruption = createInterruptionGuard(pi);
   let sessionId: string | undefined;
   let control: Control | undefined;
@@ -47,7 +47,7 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
         const pausedGoalId = "pausedGoalId" in entry.data && typeof entry.data.pausedGoalId === "string" ? entry.data.pausedGoalId : undefined;
         control = { sessionId: id, stopped: entry.data.stopped, pausedGoalId };
       }
-      if (entry.customType === ownerType && "goalId" in entry.data && typeof entry.data.goalId === "string") {
+      if (entry.customType === goalOwnerType && "goalId" in entry.data && typeof entry.data.goalId === "string") {
         ownedGoalId = entry.data.goalId;
       }
     }
@@ -66,7 +66,7 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
       nativeGoal.status !== "active" || nativeGoal.objective !== expectedObjective) return;
     expectedObjective = undefined;
     ownedGoalId = nativeGoal.id;
-    pi.appendEntry(ownerType, { sessionId: ctx.sessionManager.getSessionId(), goalId: ownedGoalId });
+    pi.appendEntry(goalOwnerType, { sessionId: ctx.sessionManager.getSessionId(), goalId: ownedGoalId });
   });
 
   // Direct goal controls and host interrupts never enter model tool dispatch.
@@ -205,6 +205,13 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
     isStopped(ctx: SuperContext): boolean {
       syncSession(ctx);
       return control?.stopped === true;
+    },
+    activeOwnedGoalId(ctx: SuperContext): string | undefined {
+      syncSession(ctx);
+      if (isGoal(nativeGoal) && nativeGoal.id === ownedGoalId && nativeGoal.status === "active") {
+        const goal = ctx.sessionModes?.getState().goal;
+        if (goal?.status === "active" && goal.objective === nativeGoal.objective) return ownedGoalId;
+      }
     },
     hasNativeGoal(ctx: SuperContext): boolean {
       syncSession(ctx);

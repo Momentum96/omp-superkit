@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerDecisionSkills } from "./decision-skills";
 import { registerGoalContinuation } from "./goal-continuation";
-import { messageText, nativeSkillDetails, nativeSkillInvocation, nativeSkillPrompt, projectText, sameSkillPath, skillInvocationHeader } from "./native-skill";
+import { nativeSkillInvocation, skillInvocationHeader } from "./native-skill";
 import { registerContinuationControls } from "./super-control";
 import { createSuperstack, superstackPrefix } from "./superstack";
 
@@ -15,12 +15,17 @@ export type SuperSessionEntry = {
 export type SuperGoalEvent = {
   readonly goal?: { readonly id?: string; readonly objective?: string; readonly status?: string; readonly createdAt?: number } | null;
 };
-type NativeModes = { readonly goal: { readonly status: "inactive" | "active" | "paused"; readonly objective?: string } };
+type NativeModes = {
+  readonly goal: { readonly status: "inactive" | "active" | "paused"; readonly objective?: string };
+  readonly plan?: { readonly status: "inactive" | "active" | "paused" };
+  readonly loop?: { readonly status: "inactive" | "active" | "paused" };
+};
 
 export interface SuperContext {
   cwd: string;
   model?: { id: string };
   mode?: string;
+  isIdle?(): boolean;
   hasPendingMessages?(): boolean;
   getAsyncJobSnapshot?(): { running: readonly unknown[]; delivery: { queued: number; delivering: boolean; pendingJobIds: readonly string[] } } | null;
   runEphemeralTurn?(options: { promptText: string; tools: false; minimizeEffort: boolean; purpose: string }): Promise<{ replyText: string; assistantMessage: { stopReason: string } }>;
@@ -40,6 +45,8 @@ export interface SuperContext {
   };
   ui: {
     notify(message: string, level: "warning" | "info"): void;
+    getEditorText?(): string;
+    onTerminalInput?(handler: (data: string) => undefined): () => void;
     readonly composer?: {
       addDecorator(decorator: (text: string) => readonly {
         readonly from: number; readonly to: number; readonly s: string; readonly label?: string;
@@ -62,6 +69,8 @@ export interface SuperApi {
   getCommands(): readonly { readonly name: string; readonly source: string; readonly path?: string }[];
   getActiveTools(): readonly string[];
   sendUserMessage(content: string): void | Promise<void>;
+  sendGuardedMessage?(message: SuperMessage & { attribution: "agent"; details: { sessionId: string; goalId: string; attempt: string } },
+    admit: () => boolean): Promise<boolean>;
   registerFlag(name: string, options: { description: string; type: "boolean"; default: boolean }): void;
   getFlag(name: string): boolean | string | undefined;
   appendEntry(customType: string, data: unknown): void;
@@ -69,8 +78,10 @@ export interface SuperApi {
   on(event: "tool_call", handler: (event: { toolName: string; input: Record<string, unknown> }, ctx: SuperContext) => ToolCallBlock | undefined | Promise<ToolCallBlock | undefined>): void;
   on(event: "goal_updated", handler: (event: SuperGoalEvent, ctx: SuperContext) => void): void;
   on(event: "agent_start", handler: (event: unknown, ctx: SuperContext) => void): void;
-  on(event: "message_start", handler: (event: { readonly message: Readonly<ContextMessage> }, ctx: SuperContext) => void): void;
-  on(event: "session_start" | "session_switch" | "session_branch" | "session_tree" | "session_compact", handler: (event: unknown, ctx: SuperContext) => void): void;
+  on(event: "agent_end", handler: (event: { readonly messages: readonly Readonly<ContextMessage>[];
+    readonly awaitingAsyncWork?: boolean }, ctx: SuperContext) => void): void;
+  on(event: "message_start" | "message_end", handler: (event: { readonly message: Readonly<ContextMessage> }, ctx: SuperContext) => void): void;
+  on(event: "session_start" | "session_switch" | "session_branch" | "session_tree" | "session_compact", handler: (event: unknown, ctx: SuperContext) => void | Promise<void>): void;
   on(event: "before_agent_start", handler: (event: { prompt: string; reason?: "prompt" | "revive"; systemPrompt: string[] }, ctx: SuperContext) => { systemPrompt: string[]; message?: SuperMessage } | undefined): void;
   on(event: "context", handler: (event: { messages: ContextMessage[] }, ctx: SuperContext) => { messages: ContextMessage[] } | undefined): void;
   on(event: "session_stop", handler: (event: SuperStopEvent, ctx: SuperContext) => { continue: true; additionalContext: string } | undefined): void;
@@ -80,7 +91,6 @@ export interface SuperApi {
 const stateType = "omo-ultrawork:state";
 const skillRoot = fileURLToPath(new URL("../../skills/", import.meta.url));
 const superCommand = "super";
-const decisionWrappers = new Set(["attack-the-premise", "make-operations-idempotent", "separate-before-serializing-shared-state", "subtract-before-you-add"]);
 const literalTaskWorkflows = new Set(["improve-task-prompt", "restate-user-intent", "reframe-with-domain-terms"]);
 const skillBodies = new Map<string, string>();
 function shippedSkillBody(name: string): string {
@@ -188,8 +198,8 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
   return { text, workflow, invocationLength };
 }
 
-export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timestamp: unknown) => boolean): void {
-  const recoverGoal = registerGoalContinuation(pi);
+export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timestamp: unknown) => boolean,
+  loadRecoveryHost?: Parameters<typeof registerGoalContinuation>[2]): void {
   pi.registerFlag("omo-ultrawork-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
   pi.registerFlag("omo-ulw-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
   const stack = createSuperstack(pi, {
@@ -205,6 +215,11 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
   let consecutiveContinuations = 0;
   const resetProgress = (fingerprint?: string) => { continuationFingerprint = fingerprint; consecutiveContinuations = 0; };
   const continuation = registerContinuationControls(pi, resetProgress);
+  const recoverGoal = registerGoalContinuation(pi, ctx => {
+    if (armed && !pi.getFlag("omo-ultrawork-disabled") && continuation.isEnabled() && !continuation.isStopped(ctx)) {
+      return continuation.activeOwnedGoalId(ctx);
+    }
+  }, loadRecoveryHost);
 
   const withNativeKeyword = (text: string, ctx: SuperContext): InputEventResult | undefined => {
     if (ctx.agent.kind !== "main" || pi.getFlag("omo-ulw-workflows-disabled")) return;
@@ -278,25 +293,8 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
   }
 
   pi.on("context", (event, ctx) => {
-    const stackMessages = stack.project(event.messages, ctx);
-    const messages = stackMessages ?? event.messages;
-    let expanded = false;
-    const projected = messages.flatMap(message => {
-      const details = nativeSkillDetails(message);
-      if (!details || !decisionWrappers.has(details.name)) return [message];
-      const { name, path } = details;
-      const installed = join(skillRoot, name, "SKILL.md");
-      if (!sameSkillPath(path, installed) || !pi.getCommands().some(command =>
-        command.source === "skill" && command.name === `skill:${name}` && sameSkillPath(command.path, installed))) return [message];
-      const native = nativeSkillInvocation(messageText(message));
-      if (native?.name !== name || native.body !== shippedSkillBody(name) ||
-        !sameSkillPath(join(native.directory, "SKILL.md"), path)) return [message];
-      const procedure = `principle-${name}`;
-      expanded = true;
-      return projectText(message, nativeSkillPrompt(name, shippedSkillBody(procedure), join(skillRoot, procedure), native.args));
-    });
-    if (expanded) return { messages: projected };
-    return stackMessages ? { messages: stackMessages } : undefined;
+    const messages = stack.project(event.messages, ctx);
+    return messages ? { messages } : undefined;
   });
   registerDecisionSkills(pi, skillRoot, shippedSkillBody);
 

@@ -5,8 +5,8 @@ at commit [`c81f1bf680803f9e3f0cade6adb62593f43fb61f`](https://github.com/backno
 Copyright (c) 2026 Lauren Tan. The [MIT license at that revision](https://github.com/backnotprop/pstack/blob/c81f1bf680803f9e3f0cade6adb62593f43fb61f/LICENSE)
 is reproduced in [LICENSE.md](LICENSE.md).
 
-The original integration map below records where guidance from the initial port went. Source IDs
-resolve to `<id>/SKILL.md` in the [initial pinned skills tree](https://github.com/backnotprop/pstack/tree/c81f1bf680803f9e3f0cade6adb62593f43fb61f/skills).
+The integration map below records the current owners of guidance from the initial port. Source IDs
+resolve to `<id>/SKILL.md` in the [initial pinned skills tree](https://github.com/backnotprop/pstack/tree/c81f1bf680803f9e3f0cade6adb62593f43fb61f/skills), unless the standalone catalog section records a newer pin.
 The playbook files are in the [pinned `poteto-mode/playbooks` directory](https://github.com/backnotprop/pstack/tree/c81f1bf680803f9e3f0cade6adb62593f43fb61f/skills/poteto-mode/playbooks).
 
 | Superkit owner (under `skills/` unless noted) | Adapted guidance |
@@ -19,16 +19,20 @@ The playbook files are in the [pinned `poteto-mode/playbooks` directory](https:/
 | `run-parallel-work-batch/SKILL.md` with `run-parallel-work-batch/references/native-dispatch.md` | `swarm`: framing, one fan-out, partitions and races, and one evidence-backed report. OMP supplies dispatch, role and model selection, and lifecycle. |
 | The separate prose and handoff skills in the catalog | `unslop`, `technical-writing`, `bro`, `ketchup`, and `show-me-your-work` (initially combined in a Superstack reference). |
 | `superstack/references/skill-authoring.md` | The Authoring a skill playbook and `automate-me`. |
-| `superstack/references/verify-authoring.md` | `create-verification-skill`, `maintain-verification-skill`. |
-| `superstack/references/formal-check.md` | `create-formal-verification-skill`, `maintain-formal-verification-skill`, and the checking portion of `statechart`. |
+| `create-verification-skill/SKILL.md`, `maintain-verification-skill/SKILL.md` | The named upstream live verification skills, with their respective creation and maintenance phases. |
+| `create-formal-verification-skill/SKILL.md`, `maintain-formal-verification-skill/SKILL.md` | The named upstream formal verification skills, with their respective creation and maintenance phases. |
+| `superstack/references/formal-check.md` | Shared property-checking technique for the formal verification skills and the checking portion of `statechart`. |
 | `superstack/references/pr-verification.md` | The Shipping and Babysit playbooks: contiguous verified stack, current-input proof, and evidence-based review thread triage. |
 | `debugging/references/trace-forensics.md` | The Trace forensics playbook: reduce a recorded artifact, follow the diagnostic signal, and bind it to the captured source. |
-| `debugging/references/performance-comparison.md`, `review-work/references/change-risk.md` | `benchmark-checklist`, `principle-explain-the-number`, `blast-radius`, `interrogate`. |
+| `benchmark-checklist/SKILL.md`, `principle-justify-measurements/SKILL.md` | `benchmark-checklist` and `principle-explain-the-number`. |
+| `superstack/references/perf-issue.md`, `superstack/references/hillclimb.md` | The Perf issue and Hillclimb execution playbooks; both use the standalone checklist as their measurement gate. |
+| `review-work/references/change-risk.md` | `blast-radius`, `interrogate`. |
 | `programming/SKILL.md`, `programming/references/typescript/README.md` | `architect`, `typescript-best-practices`, `principle-foundational-thinking`, `principle-model-the-domain`, `principle-redesign-from-first-principles`. |
-| `principle-attack-the-premise/SKILL.md`, `principle-make-operations-idempotent/SKILL.md`, `principle-separate-before-serializing-shared-state/SKILL.md` | The respective `principle-` leaves, read at the affected decision. Existing unprefixed entries refer to these. |
+| `principle-attack-the-premise/SKILL.md`, `principle-make-operations-idempotent/SKILL.md`, `principle-separate-before-serializing-shared-state/SKILL.md` | The respective `principle-` leaves, read at the affected decision. |
 | `correct/SKILL.md` | `correct`, `principle-encode-lessons-in-structure`. |
-| `principle-subtract-before-you-add/SKILL.md` | `principle-subtract-before-you-add`, applied before any code change rather than reserved for cleanup. The existing unprefixed entry refers to it. |
-| `refactor/SKILL.md`, `remove-ai-slops/SKILL.md` | `no-comments`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-minimize-reader-load`. See also the pinned [build and cleanup guide](https://github.com/backnotprop/pstack/blob/c81f1bf680803f9e3f0cade6adb62593f43fb61f/docs/guide/05-build-and-clean.md). |
+| `principle-subtract-before-you-add/SKILL.md` | `principle-subtract-before-you-add`, applied before any code change rather than reserved for cleanup. |
+| `principle-migrate-callers-then-delete-legacy-apis/SKILL.md` | The same-named upstream principle and the internal cutover portion of the Refactoring playbook. |
+| `refactor/SKILL.md`, `remove-ai-slops/SKILL.md` | `no-comments`, `principle-minimize-reader-load`. See also the pinned [build and cleanup guide](https://github.com/backnotprop/pstack/blob/c81f1bf680803f9e3f0cade6adb62593f43fb61f/docs/guide/05-build-and-clean.md). |
 | `review-session-for-skill-improvements/SKILL.md` | pstack `reflect`: active-session lessons and proposed skill edits. `reflection/SKILL.md` is the distinct native Mnemopi workflow; it shares the durable-evidence triage, not the `reflect` invocation. |
 
 The guidance is rewritten for OMP's skills, permissions, and workflow ownership. It does not redistribute upstream scripts, agents, model setup, or external service integrations. Existing Superkit skills retain their own attribution and licenses.
@@ -44,6 +48,9 @@ as absorbed guidance.
 `poteto-mode`, `poteto-help`, and `setup-pstack` are not shipped as skills: use the existing
 Superstack entry point, the catalog, and OMP's native configuration respectively.
 
+- [Benchmark checklist](../benchmark-checklist/SKILL.md) adapts the pinned [checklist](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/benchmark-checklist/SKILL.md). The separate [Perf issue](references/perf-issue.md) and [Hillclimb](references/hillclimb.md) workflows adapt the pinned [Perf issue](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/poteto-mode/playbooks/perf-issue.md) and [Hillclimb](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/poteto-mode/playbooks/hillclimb.md) playbooks. [Justify measurements](../principle-justify-measurements/SKILL.md) adapts [Explain the Number](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/principle-explain-the-number/SKILL.md) and retains the separate audit route.
+- [Migrate Callers Then Delete Legacy APIs](../principle-migrate-callers-then-delete-legacy-apis/SKILL.md) adapts the pinned [principle](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md) and the same-wave cutover from [Refactoring](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/poteto-mode/playbooks/refactoring.md), with OMP's compatibility and test-retention proof.
+
 For each port, look up `<original-id>/SKILL.md` at the current revision. The current upstream
 [MIT license](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/LICENSE)
 is reproduced in [LICENSE.md](LICENSE.md). The new skills use OMP for role selection, permissions,
@@ -51,6 +58,29 @@ and execution. This does not install or ship pstack's Cursor agent configuration
 PR runtime, or Statechart renderer and checker toolchains.
 
 [Moonshot](references/moonshot.md) draws on the fixed North Star and evidence-led execution of [Likely7/Moonshot-skill at `a5f6d56`](https://github.com/Likely7/Moonshot-skill/blob/a5f6d5612632a0c44af8dd2509ff695431b5a67d/skills/moonshot/SKILL.md) (Copyright © 2026 Likely7, [MIT](https://github.com/Likely7/Moonshot-skill/blob/a5f6d5612632a0c44af8dd2509ff695431b5a67d/LICENSE)). Superstack does not import its required review rounds, project archive, or checkpoint scheme.
+
+### Authority and host differences
+
+The ports preserve the decision and evidence requirements, not pstack's authorization defaults. Reading a playbook does not grant tools or expand the user's scope. Keep the native OMP role, tool, model, workspace and approval contracts; never work around a denied action.
+
+| Area | Intentional OMP difference |
+|---|---|
+| Arena via `architect`, `figure-it-out`, or `blast-radius` | Preserve independent candidates and cross-judging for large or contested designs and wide impact reviews. Use permitted native runners and a verified different-vendor judge, not Cursor's model slugs or cloud agents. If a required phase cannot run, disclose it; provisional local evidence is not a cross-judged result. A design or review does not authorize product edits, extra spend, or transfer of private inputs. |
+| Perf issue and Hillclimb | Use the real authorized consumer, native delegation when permitted and an owned local decision log. Measuring does not authorize edits. Do not assume permission for paid runs, fixed external models, unattended continuation, commits or PR publication. Withhold the affected verdict when a required trace or gate cannot run. |
+| Live and formal verification skills | Write only the authorized project verification files; a one-off check does not authorize creating or installing a skill. Use trusted, already available tools within authorized execution scope. Do not install a verifier, run against a shared or live target, fix the product, or publish a maintenance PR without separate authority for that action. Return a draft or mark coverage blocked when the proof cannot run. |
+| `correct` and `no-prose` | Do not turn a single correction into a repository-wide audit or write persistent guidance without authorization. An explicit prevention request can justify a scoped fix with one real counterexample. Do not infer authority to run a blinded eval, spend, or transfer data from a prose cleanup; report the missing comparison instead of claiming evidence. |
+| `make-bot-ui` | There is no assumed routine-provisioning tool or secret-card integration. An authorized owner provisions the routine and secret, and approves private reachability. The port does not install a tunnel, bind all interfaces, or send a live webhook by default. |
+
+### Intentional compatibility removals
+
+The four former unprefixed compatibility IDs were intentionally removed, not redirected. Use the canonical ID in `/skill:<id>` and `skill://<id>`:
+
+| Removed ID | Canonical ID |
+|---|---|
+| `attack-the-premise` | `principle-attack-the-premise` |
+| `make-operations-idempotent` | `principle-make-operations-idempotent` |
+| `separate-before-serializing-shared-state` | `principle-separate-before-serializing-shared-state` |
+| `subtract-before-you-add` | `principle-subtract-before-you-add` |
 
 ## Root cause and fix integrity
 

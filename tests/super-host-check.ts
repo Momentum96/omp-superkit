@@ -70,16 +70,27 @@ const dialogMethods = new Set(["ask", "confirm", "editor", "form", "input", "sel
 const decisionReadProbe = "SUPERKIT-DECISION-READ";
 const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
 const preEditReadProbe = "SUPERKIT-PRE-EDIT-READ";
-const preEditAliasProbe = "SUPERKIT-PRE-EDIT-ALIAS";
 const preEditWriteProbe = "SUPERKIT-PRE-EDIT-WRITE";
+const preEditNativeWriteProbe = "SUPERKIT-PRE-EDIT-NATIVE-WRITE";
 const preEditSkill = "principle-subtract-before-you-add";
 const preEditPath = `skill://${preEditSkill}`;
+const attackPremiseSkill = "principle-attack-the-premise";
+const decisionPrinciples = [
+  attackPremiseSkill,
+  "principle-make-operations-idempotent",
+  "principle-separate-before-serializing-shared-state",
+  preEditSkill,
+] as const;
 const preEditFile = "pre-edit-fixture.txt";
 let preEditWriteTarget: string | undefined;
 const decisionReadId = "superkit_decision_skill_read";
 const moonshotReadProbe = "SUPERSTACK-MOONSHOT-READ";
 const fullStackReadProbe = "SUPERSTACK-FULL-READ";
 const moonshotPath = "references/moonshot.md";
+const stackPlaybookReads = [
+  { probe: "SUPERSTACK-PERF-ISSUE-READ", file: "references/perf-issue.md", task: "Diagnose this one export slowdown from a trace; do not edit." },
+  { probe: "SUPERSTACK-HILLCLIMB-READ", file: "references/hillclimb.md", task: "Iterate on export latency with a fixed target and regression gate." },
+] as const;
 const todoProbe = "SUPERKIT-NATIVE-TODO";
 const todoTarget = "Verify the native checklist by exact task text";
 const todoUnrelated = "Verify a different checklist item";
@@ -138,22 +149,21 @@ const server = Bun.serve({
     const goalScenario = goalReview ? undefined : goalScenarioFor(user);
     // Advance only after the real host sends back the preceding tool result.
     const stackFile = trigger?.endsWith(moonshotReadProbe) ? moonshotPath
-      : trigger?.endsWith(fullStackReadProbe) ? "SKILL.md" : undefined;
+      : trigger?.endsWith(fullStackReadProbe) ? "SKILL.md"
+      : stackPlaybookReads.find(({ probe }) => trigger?.endsWith(probe))?.file;
     const stackDirectory = stackFile && textByRole(body).join("\n").match(/^Packaged Superstack directory: (.+)$/m)?.[1];
     if (stackFile) assert(stackDirectory, "The native policy must identify its own directory before reading a bundled file");
-    const readPath = trigger?.endsWith(decisionReadProbe) ? "skill://attack-the-premise"
+    const readPath = trigger?.endsWith(decisionReadProbe) ? `skill://${attackPremiseSkill}`
       : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
       : trigger?.endsWith(preEditReadProbe) ? preEditPath
       : stackFile ? join(JSON.parse(stackDirectory!), stackFile) : undefined;
-    const legacyPreEdit = trigger?.endsWith(preEditAliasProbe);
     const restrictedPreEdit = trigger?.endsWith(preEditWriteProbe);
     if (restrictedPreEdit && preEditWriteTarget && hasProviderToolResult(body, "preedit_first") && !hasProviderToolResult(body, "preedit_after")) {
       assert(!existsSync(preEditWriteTarget), "the intercepted edit must not have changed the file");
     }
     const calls = trigger?.endsWith(todoProbe) ? todoCalls
-      : legacyPreEdit ? [
-        { id: "preedit_alias", name: "read", args: { path: "skill://subtract-before-you-add" } },
-        { id: "preedit_body", name: "read", args: { path: join(packageRoot, "skills", preEditSkill, "SKILL.md") } },
+      : trigger?.endsWith(preEditNativeWriteProbe) ? [
+        { id: "preedit_native_write", name: "write", args: { path: preEditFile, content: "after native invocation" } },
       ]
       : restrictedPreEdit ? [
         { id: "preedit_first", name: "write", args: { path: preEditFile, content: "before the procedure" } },
@@ -608,6 +618,9 @@ async function checkStackTransport(): Promise<void> {
   for (const [file, expected, prompt] of [
     [moonshotPath, moonshot, `Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`],
     ["SKILL.md", stackBody, `Use the full playbook table to choose a procedure. ${fullStackReadProbe}`],
+    ...stackPlaybookReads.map(({ file, task, probe }) => [
+      file, readFileSync(join(packageRoot, "skills", "superstack", file), "utf8").trim(), `${task} ${probe}`,
+    ] as const),
   ] as const) {
     await runRpc([{
       type: "prompt", message: `/superstack ${prompt}`,
@@ -786,6 +799,14 @@ async function checkSuperstack(): Promise<void> {
     assert(!system.includes(policy), "the pre-edit body must not be injected");
   };
   await runRpc([
+    { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
+      const names = new Set(data.commands.map((command: { name: string }) => command.name));
+      for (const name of decisionPrinciples) {
+        assert(names.has(`skill:${name}`), `the native catalog must list ${name}`);
+        assert(!names.has(`skill:${name.slice("principle-".length)}`), `the native catalog must not list the retired alias for ${name}`);
+      }
+    } },
     stackTurn("What is 2 + 2?", false, assertStartup),
     localTurn("/superstack"),
     {
@@ -800,15 +821,14 @@ async function checkSuperstack(): Promise<void> {
     },
   ], { flags: ["--offline"], loadSkills: true });
 
-  const flags = ["--offline", "--skills", "subtract-before-you-add"];
+  const flags = ["--offline", "--skills", preEditSkill];
   await runRpc([{
-    type: "prompt", message: `Verify the edit decision using the admitted pre-edit skill. ${preEditAliasProbe}`,
-    requests: 3, inspect: ([initial, , result], receipts) => {
+    type: "prompt", message: `Verify the edit decision using the admitted pre-edit skill. ${preEditReadProbe}`,
+    requests: 2, inspect: ([initial, result], receipts) => {
       const system = textByRole(initial, "system", "developer").join("\n");
-      assert(system.includes("- skill://subtract-before-you-add:") && !system.includes(`- ${preEditPath}:`),
-        "a restricted catalog must route through the admitted alias, not the filtered-out canonical name");
-      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false], ["read", false]]);
-      assert(textByRole(result, "tool").some(text => text.includes(policy)), "the alias must lead to the shipped full procedure");
+      assert(system.includes(`- ${preEditPath}:`), "a restricted catalog must route through the admitted canonical ID");
+      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+      assert(textByRole(result, "tool").some(text => text.includes(policy)), "one native read must return the full procedure");
     },
   }], { flags, tools: ["read"] });
 
@@ -830,6 +850,15 @@ async function checkSuperstack(): Promise<void> {
       },
     ], { flags, tools: ["write"], saved: { cwd, configPath: config } });
     assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after the procedure");
+    await runRpc([{
+      type: "prompt", message: `/skill:${preEditSkill} Edit the local fixture. ${preEditNativeWriteProbe}`,
+      requests: 2, inspect: ([initial], receipts) => {
+        assert(textByRole(initial, "user").some(text => text.includes(policy)));
+        assert.deepEqual(receipts.map(({ toolCallId, toolName, isError }) => [toolCallId, toolName, isError]),
+          [["preedit_native_write", "write", false]], "the native invocation already delivered the procedure");
+      },
+    }], { flags, tools: ["write"], saved: { cwd, configPath: config } });
+    assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after native invocation");
   } finally {
     preEditWriteTarget = undefined;
   }
@@ -845,7 +874,7 @@ async function checkSuperstack(): Promise<void> {
 }
 
 async function checkDecisionSkills(): Promise<void> {
-  const skills = ["attack-the-premise", "correct", "make-operations-idempotent", "separate-before-serializing-shared-state"];
+  const skills = ["correct", ...decisionPrinciples.filter(name => name !== preEditSkill)];
   const skillBody = (name: string) => readFileSync(join(packageRoot, "skills", name, "SKILL.md"), "utf8")
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
   const instructions = (prompt: string) => {
@@ -868,13 +897,13 @@ async function checkDecisionSkills(): Promise<void> {
     { type: "prompt", message: `같은 가정에 기댄 다른 두 수정이 같은 확인에서 실패했어. 다음 수정 전에 전제를 판별해. ${decisionReadProbe}`,
       requests: 3, inspect: (bodies, receipts) => {
         for (const body of bodies) {
-          assert.deepEqual(instructions(textByRole(body, "system", "developer").join("\n")), ["attack-the-premise"]);
+          assert.deepEqual(instructions(textByRole(body, "system", "developer").join("\n")), [attackPremiseSkill]);
         }
         assert.equal(receipts.filter(r => r.toolCallId === decisionReadId && r.toolName === "read" && !r.isError).length, 1);
-        assert(textByRole(bodies[1], "tool").some(text => text.includes(skillBody("attack-the-premise"))),
+        assert(textByRole(bodies[1], "tool").some(text => text.includes(skillBody(attackPremiseSkill))),
           "the current standalone skill must resolve through native read on the follow-up");
       } },
-  ], { flags: ["--offline", "--skills", "attack-the-premise"], tools: ["read"] });
+  ], { flags: ["--offline", "--skills", attackPremiseSkill], tools: ["read"] });
 
   const reference = readFileSync(join(packageRoot, "skills", "review-work", "references", "change-risk.md"), "utf8").trim();
   let readOnlyTools: string[] = [];
@@ -896,25 +925,31 @@ async function checkDecisionSkills(): Promise<void> {
     },
   ], { flags: ["--offline", "--skills", "review-work"], tools: ["read"] });
 
-  const compatibility = [...skills.filter(name => name !== "correct"), "subtract-before-you-add"];
   const decisionArgs = "Apply the existing decision procedure to this case.";
   await runRpc([
-    ...compatibility.map(name => stackTurn(`/skill:${name} ${decisionArgs}`, false, body => {
-      const canonical = `principle-${name}`;
+    ...decisionPrinciples.map(name => stackTurn(`/skill:${name} ${decisionArgs}`, false, body => {
       const user = textByRole(body, "user").at(-1) ?? "";
-      assert(user.includes(skillBody(canonical)), `explicit ${name} must deliver its procedure without a reader`);
-      assert(user.includes(`[Skill directory: ${realpathSync(join(packageRoot, "skills", canonical))}]`), "relative references must use the canonical skill directory");
+      assert(user.includes(skillBody(name)), `explicit ${name} must deliver its procedure without a reader`);
+      assert(user.includes(`[Skill directory: ${realpathSync(join(packageRoot, "skills", name))}]`), "relative references must use the canonical skill directory");
       assert(user.includes(`User: ${decisionArgs}`));
       assert(!offeredTools(body).some(tool => ["read", "bash", "eval"].includes(tool)));
     })),
-  ], { flags: ["--offline", "--skills", compatibility.join(",")], loadSkills: "without-reader" });
+  ], { flags: ["--offline", "--skills", decisionPrinciples.join(",")], loadSkills: "without-reader" });
 }
 
 async function checkStandaloneWorkflows(): Promise<void> {
   const tasks = {
     arena: "두 초안을 비교하고 강점을 합쳐줘.",
+    "design-code-architecture": "Compare two approaches for this contested state ownership design; don't implement it.",
+    "assess-change-impact": "Review this wide diff for safety premises and counterexamples; don't change it.",
+    "create-verification-skill": "Author and prove a reusable live verifier for this CLI.",
+    "maintain-verification-skill": "Audit the existing live verification skill and drive each mapped feature.",
+    "create-formal-verification-skill": "Author a reusable formal check of this retry invariant.",
+    "maintain-formal-verification-skill": "Reconcile the formal model after the state transitions changed.",
     recall: "이 저장 형식 작업은 어디까지 했지?",
     "improve-task-prompt": "/super-plan migrate the database",
+    "benchmark-checklist": "Verify the measured speedup on the real export path.",
+    "principle-migrate-callers-then-delete-legacy-apis": "Cut over the internal API and verify its callers.",
   } as const;
   let ordinaryTools: string[] = [];
   const explicit = Object.entries(tasks).map(([name, task]) =>

@@ -20,16 +20,16 @@ Keep a record of temporary files, processes, ports, scoped environment overrides
 
 ### Test the premise before trying another fix
 
-When two different fixes fail the same check and rely on the same premise, stop before the next dependent patch and read [attack-the-premise](skill://attack-the-premise). This also applies when the second failure arrives on a later turn or in a worker's evidence.
+When two different fixes fail the same check and rely on the same premise, stop before the next dependent patch and read [principle-attack-the-premise](skill://principle-attack-the-premise). This also applies when the second failure arrives on a later turn or in a worker's evidence.
 
 
 ### Diagnose a recorded trace
 
 For an existing profile, heap snapshot or spindump, use [recorded trace forensics](references/trace-forensics.md). An artifact-only diagnosis doesn't need a new capture or debugger attachment.
 
-### Measure a change or audit a claim
+### Diagnose a performance issue, measure a change, or audit a claim
 
-Use [performance comparison](references/performance-comparison.md) for an authorized baseline, before/after measurement, or comparative verdict. For an existing claim, follow the read-only audit route in [Justify measurements](skill://principle-justify-measurements).
+Use [Perf issue](skill://superstack/references/perf-issue.md) to diagnose a reported slowdown on the real path and verify a fix when requested. Use [Hillclimb](skill://superstack/references/hillclimb.md) for sustained, authorized iteration against one metric. For an authorized baseline, before/after measurement, or comparative verdict alone, use the [benchmark checklist](skill://benchmark-checklist). For an existing claim, follow the read-only audit route in [Justify measurements](skill://principle-justify-measurements).
 
 ## Load references only when needed
 

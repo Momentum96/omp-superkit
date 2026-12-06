@@ -1,6 +1,6 @@
 # Author a skill
 
-Use this when asked to draft or revise a reusable skill. Return a skill another agent can edit and use, not a description of the skill you would write. A request to carry out a workflow, review completed work, or reflect on preferences is not a request to turn it into a skill. For a reusable live verification method or formal check, use [verification authoring](verify-authoring.md) or [formal checks](formal-check.md).
+Use this when asked to draft or revise a reusable skill. Return a skill another agent can edit and use, not a description of the skill you would write. A request to carry out a workflow, review completed work, or reflect on preferences is not a request to turn it into a skill. For a reusable verification method, use [create live](../../create-verification-skill/SKILL.md), [maintain live](../../maintain-verification-skill/SKILL.md), [create formal](../../create-formal-verification-skill/SKILL.md), or [maintain formal](../../maintain-formal-verification-skill/SKILL.md). A one-off [formal check](formal-check.md) does not author a skill.
 
 “Turn my PR description rules into a skill; don't install it” calls for editable source. “Write this PR description using my rules” calls for the description only.
 

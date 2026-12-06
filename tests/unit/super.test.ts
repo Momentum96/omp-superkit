@@ -20,8 +20,10 @@ class Host {
   commands = new Map<string, (args: string, ctx: SuperContext) => Promise<void>>();
   skillCommands: ReturnType<SuperApi["getCommands"]> = [];
   submitted: string | undefined;
+  asides: Parameters<NonNullable<SuperApi["sendGuardedMessage"]>>[0][] = [];
+  admissions: Array<() => boolean> = [];
   context: SuperContext;
-  constructor(cwd = ".") {
+  constructor(cwd = ".", loadRecoveryHost?: Parameters<typeof registerSuper>[2]) {
     this.context = {
       cwd, agent: { kind: "main" },
       sessionManager: { getSessionId: () => this.sessionId, getBranch: () => this.branch ?? this.entries, getEntries: () => this.entries },
@@ -32,12 +34,17 @@ class Host {
       getCommands: () => this.skillCommands,
       getActiveTools: () => [],
       sendUserMessage: content => { this.submitted = content; },
+      sendGuardedMessage: async (message, admit) => {
+        this.asides.push(message);
+        this.admissions.push(admit);
+        return true;
+      },
       registerFlag: (name, options) => { this.flags.set(name, options.default); },
       getFlag: name => this.flags.get(name),
       appendEntry: (customType, data) => { this.entries.push({ type: "custom", customType, data }); },
       on: (event, handler) => { this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler as Handler]); },
     };
-    registerSuper(api);
+    registerSuper(api, undefined, loadRecoveryHost);
   }
   emit(event: string, payload: unknown = {}): unknown {
     let result: unknown;
@@ -119,6 +126,152 @@ describe("Native SUPER session behavior", () => {
     expect(settle(1, "Needs verification")).toBeUndefined();
     expect(settle(2, "Verified")).toBeUndefined();
     expect(settle(3, "Verified")).toBeDefined();
+  });
+
+  async function asyncGoalHost() {
+    let enabled = true;
+    let terminalInput: ((data: string) => undefined) | undefined;
+    let stamp = 100;
+    const host = new Host(".", () => ({ enabled: () => enabled, submitsInput: data => data === "\r" }));
+    const modes = {
+      goal: { status: "active" as const, objective: "super finish both parts" },
+      plan: { status: "inactive" as const },
+      loop: { status: "inactive" as const },
+    };
+    const jobs = { running: [{}], delivery: { queued: 0, delivering: false, pendingJobIds: [] } };
+    host.context.mode = "tui";
+    host.context.isIdle = () => true;
+    host.context.hasPendingMessages = () => false;
+    host.context.ui.getEditorText = () => "";
+    host.context.ui.onTerminalInput = handler => {
+      terminalInput = handler;
+      return () => { terminalInput = undefined; };
+    };
+    host.context.getAsyncJobSnapshot = () => jobs;
+    const modeApi: NonNullable<SuperContext["sessionModes"]> = {
+      getState: () => modes,
+      set: async () => ({ ok: false, code: "busy", message: "The open run still owns this goal." }),
+    };
+    host.context.sessionModes = modeApi;
+    const restore = async () => { await host.emit("session_start"); };
+    await restore();
+    const start = (id: string) => {
+      host.context.sessionModes = undefined; // The goal does not exist until native command handling.
+      host.emit("input", { text: modes.goal.objective, source: "interactive" });
+      host.context.sessionModes = modeApi;
+      host.emit("goal_updated", { goal: { id, ...modes.goal } });
+      host.emit("before_agent_start", { prompt: modes.goal.objective, systemPrompt: [] });
+    };
+    const saveTodos = (status: string) => host.entries.push({
+      type: "custom", customType: "user_todo_edit", data: { phases: [{ tasks: [{ status }] }] },
+    });
+    const begin = () => host.emit("agent_start");
+    const finish = (currentTools: readonly Record<string, unknown>[] = [], awaitingAsyncWork = true,
+      earlier: readonly Record<string, unknown>[] = []) => {
+      const reply = { ...finalReply, timestamp: ++stamp };
+      for (const message of [...currentTools, reply]) host.emit("message_end", { message });
+      host.emit("agent_end", { messages: [...earlier, ...currentTools, reply], awaitingAsyncWork });
+    };
+    const stop = (currentTools?: readonly Record<string, unknown>[], awaitingAsyncWork?: boolean) => {
+      begin();
+      finish(currentTools, awaitingAsyncWork);
+    };
+    const submitInTerminal = (text: string) => {
+      host.context.ui.getEditorText = () => text;
+      terminalInput?.("\r");
+      host.context.ui.getEditorText = () => "";
+    };
+    const recoveryMessage = () => ({ role: "custom", ...host.asides.at(-1) });
+    return { host, restore, start, saveTodos, stop, modes, jobs, begin, finish, submitInTerminal, recoveryMessage,
+      setEnabled: (value: boolean) => { enabled = value; } };
+  }
+
+  test("one background recovery per owned goal, including a replay of its delivered journal entry", async () => {
+    const { host, start, saveTodos, stop, modes } = await asyncGoalHost();
+    start("goal-A");
+    saveTodos("pending");
+    stop();
+    stop();
+    expect(host.asides.map(entry => entry.details.goalId)).toEqual(["goal-A"]);
+    host.entries.push(
+      { type: "mode_change", mode: "goal", data: { goal: { id: "goal-A", ...modes.goal } } },
+      { type: "custom_message", ...host.asides[0] },
+    );
+    host.emit("goal_updated", { goal: null });
+    start("goal-B");
+    saveTodos("pending");
+    stop();
+    expect(host.asides.map(entry => entry.details.goalId)).toEqual(["goal-A", "goal-B"]);
+    const reopened = await asyncGoalHost();
+    reopened.host.entries = host.entries.slice(0, host.entries.findIndex(entry => (entry.data as { goalId?: string } | undefined)?.goalId === "goal-B"));
+    await reopened.restore();
+    reopened.stop();
+    expect(reopened.host.asides).toEqual([]);
+  });
+
+  test("background recovery leaves explicit waiting, pending input, settled TODOs and stopped goals alone", async () => {
+    const { host, start, saveTodos, stop, jobs, setEnabled } = await asyncGoalHost();
+    start("goal-A");
+    saveTodos("completed");
+    stop();
+    saveTodos("pending");
+    stop([{ ...toolResult("wait", "Waiting for the job."), toolName: "wait" }]);
+    host.context.ui.getEditorText = () => "operator draft";
+    stop();
+    host.context.ui.getEditorText = () => "";
+    jobs.delivery.queued = 1;
+    stop();
+    jobs.delivery.queued = 0;
+    stop([finalReply], false);
+    host.flags.set("omo-ulw-continuation-disabled", true);
+    stop();
+    host.flags.set("omo-ulw-continuation-disabled", false);
+    setEnabled(false);
+    stop();
+    setEnabled(true);
+    await host.command("stop-continuation");
+    stop();
+    expect(host.asides).toEqual([]);
+  });
+
+  test("background recovery inherits the current checklist and ignores old or rejected waits", async () => {
+    const earlier = { ...toolResult("old-wait", "Previous wait."), toolName: "wait" };
+    const rejected = { ...toolResult("rejected-wait", "Wait not admitted."), toolName: "wait", isError: true };
+    for (const scenario of [{ current: [], earlier: [earlier] }, { current: [rejected], earlier: [] }]) {
+      const { host, start, saveTodos, begin, finish } = await asyncGoalHost();
+      saveTodos("pending");
+      start("goal-A");
+      begin();
+      finish(scenario.current, true, scenario.earlier);
+      expect(host.asides.map(entry => entry.details.goalId)).toEqual(["goal-A"]);
+    }
+  });
+
+  test("a submitted stop prevents recovery even before the command handler runs", async () => {
+    const { host, start, saveTodos, begin, finish, submitInTerminal } = await asyncGoalHost();
+    start("goal-A");
+    saveTodos("pending");
+    begin();
+    submitInTerminal("/stop-continuation");
+    finish();
+    expect(host.asides).toEqual([]);
+  });
+
+  test("native admission rejects a recovery invalidated after context preparation", async () => {
+    for (const command of ["/stop-continuation", "/superstack"]) {
+      const { host, start, saveTodos, stop, recoveryMessage, submitInTerminal } = await asyncGoalHost();
+      start("goal-A");
+      saveTodos("pending");
+      stop();
+      const wake = recoveryMessage();
+      const admit = host.admissions[0];
+      expect(admit()).toBe(true);
+      expect(host.emit("context", { messages: [wake] })).toBeUndefined();
+      submitInTerminal(command);
+      expect(admit()).toBe(false);
+      const job = { role: "custom", customType: "async-result", content: "Native result." };
+      expect(host.emit("context", { messages: [wake, job] })).toEqual({ messages: [job] });
+    }
   });
 
   test("activation and model changes retain the single shipped SUPER policy", () => {

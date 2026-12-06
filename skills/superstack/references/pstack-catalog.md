@@ -1,6 +1,6 @@
 # Original pstack skills in Superkit
 
-Source: [backnotprop/pstack at `c3fd895`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). The linked names are the Superkit IDs used by `/skill:<id>` and `skill://<id>`. When a name differs, its original pstack ID is shown after it. The new ports are explicit-only; existing Superkit commands stay available. See [provenance and porting boundaries](../ATTRIBUTION.md#standalone-pstack-catalog).
+Source: [backnotprop/pstack at `c3fd895`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). The linked names are the Superkit IDs used by `/skill:<id>` and `skill://<id>`. When a name differs, its original pstack ID is shown after it. The bodies are loaded on demand, by explicit invocation or through a matching workflow. See [provenance](../ATTRIBUTION.md#standalone-pstack-catalog) and [authority and host differences](../ATTRIBUTION.md#authority-and-host-differences).
 
 ## Superkit entry points
 
@@ -9,7 +9,7 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 ## Workflow
 
 - [`solve-open-ended-tasks`](../../solve-open-ended-tasks/SKILL.md) ← pstack `figure-it-out`
-- [`arena`](../../arena/SKILL.md) — compare independent candidates and combine their strengths.
+- [`arena`](../../arena/SKILL.md) — cross-judge and synthesize independent candidates, including for large or contested designs and wide impact reviews.
 - [`run-parallel-work-batch`](../../run-parallel-work-batch/SKILL.md) ← pstack `swarm`
 - [`cross-review-code-changes`](../../cross-review-code-changes/SKILL.md) ← pstack `interrogate`
 - [`log-work-decisions`](../../log-work-decisions/SKILL.md) ← pstack `show-me-your-work`
@@ -37,7 +37,9 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 - [`test-first-bug-fix`](../../test-first-bug-fix/SKILL.md) ← pstack `tdd`
 - [`remove-redundant-code-comments`](../../remove-redundant-code-comments/SKILL.md) ← pstack `no-comments`
 - [`assess-change-impact`](../../assess-change-impact/SKILL.md) ← pstack `blast-radius`
-- [`benchmark-checklist`](../../benchmark-checklist/SKILL.md)
+- [`benchmark-checklist`](../../benchmark-checklist/SKILL.md) — vet a performance measurement, comparison, or hillclimb harness.
+
+The original performance playbooks remain references, not new commands: [Perf issue](perf-issue.md) for one issue, [Hillclimb](hillclimb.md) for sustained metric improvement.
 
 ## Verification
 
@@ -56,6 +58,8 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 
 ## Decision principles
 
+Use the canonical IDs below. See [intentional compatibility removals](../ATTRIBUTION.md#intentional-compatibility-removals) for the four retired unprefixed IDs.
+
 - [`principle-attack-the-premise`](../../principle-attack-the-premise/SKILL.md)
 - [`principle-validate-system-boundaries`](../../principle-validate-system-boundaries/SKILL.md) ← pstack `principle-boundary-discipline`
 - [`principle-build-rerunnable-tools`](../../principle-build-rerunnable-tools/SKILL.md) ← pstack `principle-build-the-lever`
@@ -68,7 +72,7 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 - [`principle-guard-the-context-window`](../../principle-guard-the-context-window/SKILL.md)
 - [`principle-prefer-smallest-complete-change`](../../principle-prefer-smallest-complete-change/SKILL.md) ← pstack `principle-laziness-protocol`
 - [`principle-make-operations-idempotent`](../../principle-make-operations-idempotent/SKILL.md)
-- [`principle-migrate-callers-then-delete-legacy-apis`](../../principle-migrate-callers-then-delete-legacy-apis/SKILL.md)
+- [`principle-migrate-callers-then-delete-legacy-apis`](../../principle-migrate-callers-then-delete-legacy-apis/SKILL.md) — move callers and retire an unsupported internal API in one verified change.
 - [`principle-minimize-reader-load`](../../principle-minimize-reader-load/SKILL.md)
 - [`principle-model-the-domain`](../../principle-model-the-domain/SKILL.md)
 - [`principle-use-reversible-defaults`](../../principle-use-reversible-defaults/SKILL.md) ← pstack `principle-never-block-on-the-human`

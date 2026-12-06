@@ -16,7 +16,7 @@ Give the explorer the most ambitious meaningful target you can state, the unchan
 
 ## Prove what matters, then stop
 
-- Before an extra check, name the decision it can change or the distinct requirement it proves. Use the smallest representative observation. If one run demonstrates the improvement and the relevant preserved behavior, reuse it for both. For a performance target, use [comparable measurement](../../debugging/references/performance-comparison.md) on the same completed work; don't substitute a narrower workload for the requested one.
+- Before an extra check, name the decision it can change or the distinct requirement it proves. Use the smallest representative observation. If one run demonstrates the improvement and the relevant preserved behavior, reuse it for both. For a performance target, use [comparable measurement](../../benchmark-checklist/SKILL.md) on the same completed work; don't substitute a narrower workload for the requested one.
 - Reuse passing evidence whose inputs and relevant paths still hold. After a change, rerun only checks it can invalidate. Don't schedule a second confirmation, a test matrix, a reviewer round, or a report per attempt by default. Honor required checks, and separate an unproved claim from a failed one.
 - Stop when the required outcome is proved, a limit or permission boundary is reached, or the evidence leaves no materially different authorized next step. Do not stop at partial progress while a supported next step remains. On handoff, report the observed result against the original bar, which constraints held, and what would unblock further progress. Do not call a partial result complete.
 

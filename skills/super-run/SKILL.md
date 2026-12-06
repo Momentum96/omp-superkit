@@ -112,7 +112,7 @@ For non-confirmed attempts, record the failing check and first error line, strip
 
 At a bound, settle the attempt and mark `[~]` with the unmet gap and last evidence. Append an `unmet` entry describing what each attempt changed; propagate blocked dependencies and continue independent work. Below the bound retain `[ ]` with exact failure context.
 
-If another attempt is still allowed after two distinct fixes based on one premise fail the same check, read [attack-the-premise](skill://attack-the-premise) before choosing or delegating that attempt. This does not lift a bound, restart paused work, or repeat a denied action.
+If another attempt is still allowed after two distinct fixes based on one premise fail the same check, read [principle-attack-the-premise](skill://principle-attack-the-premise) before choosing or delegating that attempt. This does not lift a bound, restart paused work, or repeat a denied action.
 
 A `harness` failure occurs before product behavior is exercised. Permit one repair attempt inside the checkpoint, excluded from failed-attempt count but not elapsed time. If it recurs, block the row and append one harness-repair follow-up checkbox. A blocked follow-up is reported, never appended again. Keep unverified changes out of delivery; inseparable shared changes remain a reported delivery blocker.
 

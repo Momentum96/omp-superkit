@@ -55,6 +55,8 @@ omp -e ./omp-superkit
 
 `/stop-continuation`은 계획이나 증거를 삭제하지 않고 현재 세션의 SUPER 자동 이어가기를 멈춥니다. `/resume-continuation`은 이어갈 수 있는 작업을 다시 허용합니다. 실행 중인 작업자를 취소하지는 않습니다. TUI에서는 이 세션의 기본 SUPER 호출이 만든 네이티브 목표도 일시정지하고, 그때 멈춘 목표만 재개할 수 있습니다. OMP가 사용 중이라 목표를 멈추지 못했다는 안내가 나오면 자동 이어가기만 멈춘 상태입니다. 목표까지 멈추려면 현재 턴이 끝난 뒤 `/stop-continuation`을 다시 실행하세요. 다른 목표에는 손대지 않습니다. RPC 클라이언트는 네이티브 목표를 별도의 goal API로 제어합니다.
 
+TUI에서 SUPER 목표의 턴이 미완료 TODO를 남기고 끝났는데 OMP가 백그라운드 작업을 기다리는 경우, SUPER는 그 작업과 독립적인 일을 처리하도록 목표당 한 번 이어갈 수 있습니다. OMP의 요청 단위 승인 API와 `goal.continuationModes`의 `interactive`가 필요하며, `/stop-continuation`과 `--omo-ulw-continuation-disabled`도 따릅니다. 이 API가 없는 OMP에서는 보호되지 않은 턴을 열지 않고 OMP의 작업 결과 전달을 기다립니다. 어느 쪽도 백그라운드 작업을 다시 실행하지 않습니다.
+
 기본 키워드가 있는 명령은 이미 지정한 키워드가 없을 때 이를 추가하며, OMP의 키워드 설정과 도구 조건을 따릅니다. RPC에서는 `prompt`와 적절한 `streamingBehavior`를 사용합니다. 별도 `steer`·`follow_up` 요청은 키워드 처리를 건너뜁니다. `/skill:`로 직접 호출할 때는 설치된 스킬 ID를 사용합니다. 키워드를 사용하는 워크플로는 직접 호출이나 초기 CLI 텍스트가 입력 훅을 거치지 않을 때 키워드를 명시해야 합니다.
 
 그 밖의 진입점:
@@ -105,6 +107,12 @@ bun run test:host
 ```
 
 호스트 검증은 설치된 OMP를 격리된 상태와 로컬 응답기로 실행합니다. 통합·전송 경로를 확인하며, 외부 모델의 지침 준수까지 검증하지는 않습니다.
+
+요청 단위 승인도 검증하려면 별도의 OMP `v19.4.5` 체크아웃(`0c829830874b67f7e2a7759126e42890ca4d44c3`)에 [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch)를 적용하세요. 그곳에서 `bun install --frozen-lockfile`을 실행하고 같은 버전의 네이티브 애드온을 사용하세요(`bun run build:native`로 소스 빌드 가능). `bun /절대/경로/omp/packages/coding-agent/src/cli.ts "$@"`를 호출하는 실행 스크립트를 지정하면 설치된 OMP를 바꾸지 않아도 됩니다. 승인은 TUI 컨텍스트와 OMP의 모델 호출 전 훅 뒤에서 검사하며, 이후에 실행되는 공급자별 요청 훅까지 취소하는 기능은 아닙니다.
+
+```bash
+OMO_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
+```
 
 ## 출처
 

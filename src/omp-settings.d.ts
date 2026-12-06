@@ -18,3 +18,10 @@ declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {
   export function containsMagicKeyword(text: string, word: string): boolean;
   export function magicKeywordRanges(text: string, words: readonly string[]): readonly { readonly from: number; readonly to: number }[];
 }
+
+declare module "@oh-my-pi/pi-tui/driver/input/decoder" {
+  export function decodeInput(data: string, options?: { readonly kitty?: boolean }): readonly (
+    { readonly type: "key"; readonly key: { readonly id: string; readonly kind: string } } |
+    { readonly type: "paste" | "mouse" | "focus" | "resize" }
+  )[];
+}

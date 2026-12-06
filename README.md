@@ -57,6 +57,8 @@ All commands in the table also work without the leading `/`. Skill IDs match the
 
 Use `/stop-continuation` to pause automatic SUPER continuation for the current session without deleting its plan or evidence. Use `/resume-continuation` to re-enable eligible work. These commands do not cancel running workers. In the TUI they can also pause the native goal created by this session's plain SUPER invocation and resume only the goal they paused; they do not take over an unrelated goal. If OMP reports the native goal is busy, automatic SUPER continuation is stopped but the goal has not been paused. To pause it too, run `/stop-continuation` again when idle. RPC clients control native goals separately through the goal API.
 
+If a SUPER goal turn in the TUI returns with open TODOs while OMP waits for a background job, SUPER can offer one continuation per goal to do work that does not depend on that job. This requires OMP's guarded-message API and `interactive` in `goal.continuationModes`, and respects `/stop-continuation` and `--omo-ulw-continuation-disabled`. On OMP builds without that API, SUPER waits for native result delivery instead of starting an unguarded turn. Neither path restarts the job.
+
 Commands with a default keyword add it unless one is already specified, respecting OMP's keyword settings and tool requirements. For RPC, use `prompt` with the appropriate `streamingBehavior`; separate `steer` and `follow_up` requests bypass keyword processing. Direct `/skill:` calls still use the installed skill IDs. For workflows that use a keyword, specify it explicitly when a direct skill call or initial CLI text bypasses the input hook.
 
 Other entry points:
@@ -107,6 +109,12 @@ bun run test:host
 ```
 
 Host checks use the installed OMP with isolated state and a scripted local provider. They verify integration and transport, not external model obedience.
+
+To test guarded recovery, apply [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch) to a separate OMP checkout at `v19.4.5` (`0c829830874b67f7e2a7759126e42890ca4d44c3`). Run `bun install --frozen-lockfile` there and use a matching 19.4.5 native addon (`bun run build:native` builds it from source). Point the test at a launcher that runs `bun /absolute/path/to/omp/packages/coding-agent/src/cli.ts "$@"`; leave the installed OMP unchanged. The guard runs after the TUI context and native pre-model hooks, not after provider-specific payload hooks.
+
+```bash
+OMO_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
+```
 
 ## Attribution
 

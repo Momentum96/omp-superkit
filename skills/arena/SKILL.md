@@ -1,14 +1,16 @@
 ---
 name: arena
-description: "Run independent candidates in parallel, cross-judge them, and graft selected strengths into one verified artifact. Use on explicit Arena invocation or an explicit request for comparison and synthesis."
+description: "Run and cross-judge independent candidates, then synthesize and verify one artifact. Use for explicit Arena or synthesis requests, large or contested designs, and broad change-impact reviews."
 disable-model-invocation: true
 ---
 
 # Arena
 
-Use for `/skill:arena`, an explicit “arena this,” or a request to synthesize independent candidates. Ranking, recommendation, and questions about Arena do not activate it. This workflow does not authorize applying an artifact to the product.
+Use for `/skill:arena`, an explicit “arena this,” a request to synthesize independent candidates, or when [architecture](../design-code-architecture/SKILL.md) or [change-impact review](../assess-change-impact/SKILL.md) requires independent alternatives. A ranking-only request or a question about Arena does not activate it by itself. Read and apply the procedure directly when routed; do not simulate a slash command or switch modes.
 
-Before launching anything, open a native todo list with one item each for Frame, Fan out, Cross-judge, Pick, Graft, and Verify.
+The caller defines the artifact and scope: competing designs for a design decision, independent reports about the same change for impact review, or isolated implementations only when implementation is authorized. For a review, cross-judge the complete reports and merge substantiated findings and useful checks into one report, not patches into the product. For a design-only request, validate the combined design against its traced callers and failure case; do not implement it. The workflow does not grant tool access, paid model use, or permission to share data or apply an artifact.
+
+Before launching anything, track Frame, Fan out, Cross-judge, Pick, Graft, and Verify in the current native tracker if available.
 
 ## Phase A: Frame
 

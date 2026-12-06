@@ -15,7 +15,7 @@ The run proves the change; a test proves that the next change cannot silently un
 
 A test that fails on the unchanged base is a product bug to fix at its owner; a test your own change turns red is fixed at the code or at the test. Neither is deleted or edited green to unblock a run.
 
-If two different changes relying on the same premise fail this check, read [attack-the-premise](skill://attack-the-premise) before changing the test or implementation again on that premise.
+If two different changes relying on the same premise fail this check, read [principle-attack-the-premise](skill://principle-attack-the-premise) before changing the test or implementation again on that premise.
 
 ### Check for example-only fixes
 

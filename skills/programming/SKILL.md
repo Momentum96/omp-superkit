@@ -29,7 +29,7 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 
 ## Before writing: simplify and choose the shape
 
-**Debloat the proposed change, not the branch.** Before editing, apply [subtract-before-you-add](skill://subtract-before-you-add). Report unrelated cleanup instead of editing it. Reuse project tools for repeatable transformations or reproductions instead of writing a script by default.
+**Debloat the proposed change, not the branch.** Before editing, apply [principle-subtract-before-you-add](skill://principle-subtract-before-you-add). Report unrelated cleanup instead of editing it. Reuse project tools for repeatable transformations or reproductions instead of writing a script by default.
 
 - **Structural search and edits:** Use native `ast_grep` and `ast_edit` with their live schemas. The `$$$` capture is lazy and does not backtrack; reshape the pattern if it must split at a later match. Use LSP for symbol-aware changes, not a structural match that happens to spell the same name.
 - **LSP recovery:** Check server status and the project's existing configuration first. An empty result while indexing or after startup failure is not proof of absence. Verify on a real source file before retrying the original operation. If the server is unavailable, report the gap and use read-only text or AST inspection where safe. Do not invent configuration schemas. Obtain explicit authorization before installing packages or changing user-level settings.
@@ -52,8 +52,8 @@ Resolve these resources with `read` using `skill://programming/<relative-path>`,
 Read the full applicable skill at the decision, not all of them upfront:
 
 - Before choosing a recurrence prevention mechanism, read [correct](skill://correct).
-- Before choosing retry, replay, or resume behavior for a state-changing operation, read [make-operations-idempotent](skill://make-operations-idempotent).
-- Before assigning ownership or serializing concurrent writes to the same target, read [separate-before-serializing-shared-state](skill://separate-before-serializing-shared-state).
+- Before choosing retry, replay, or resume behavior for a state-changing operation, read [principle-make-operations-idempotent](skill://principle-make-operations-idempotent).
+- Before assigning ownership or serializing concurrent writes to the same target, read [principle-separate-before-serializing-shared-state](skill://principle-separate-before-serializing-shared-state).
 - Before editing a public API, stored or wire format, or timing/lifecycle contract whose safety depends on existing consumers, read [blast-radius](skill://review-work/references/change-risk.md). Do not apply it to internal edits with no affected boundary.
 
 ## Code smells

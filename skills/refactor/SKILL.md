@@ -46,8 +46,8 @@ contract requires multiple implementations. If a move changes a function
 contract or state owner, settle the target signatures and ownership first
 using [Design code architecture](../design-code-architecture/SKILL.md).
 
-For an internal API cutover, read the bundled
-[cutover procedure](references/internal-api-cutover.md).
+For an internal API cutover, read the standalone
+[Migrate Callers Then Delete Legacy APIs](../principle-migrate-callers-then-delete-legacy-apis/SKILL.md) procedure.
 
 ## Safe execution
 
@@ -73,10 +73,9 @@ For an internal API cutover, read the bundled
 Test observable behavior or machine-consumed structure. Preserve assertions
 about exact output when that output is part of a supported contract. Do
 not pin incidental wording in prompt prose, comments, or cleanup text.
-Do not weaken, skip or delete a failing test to get green. An internal API
-cutover may remove an obsolete implementation-only assertion only with the
-retention proof in the cutover procedure, while preserving supported behavior
-coverage. A failure on the unchanged baseline remains a separate finding.
+Do not weaken, skip or delete a failing test to get green. For removal in an
+internal API cutover, follow the standalone procedure's test retention proof.
+A failure on the unchanged baseline remains a separate finding.
 
 ## Stop conditions
 
